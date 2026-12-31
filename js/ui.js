@@ -1,6 +1,7 @@
 import { TILES, ICONS, TOKENS, COLORS, LEVELS, GAME, MAX_LV, EST_RENT, TURN_MS, LAP_BONUS, START_CASH, MUD_FEE, RIDE_FEE } from './data.js';
 import { byId, current, ownedBy, options, tradable, groupOf, hasSet, rentAt, rentOf, redeemCost, sellValue, pawnValue, worth } from './engine.js';
 import { createScene, tokenThumbs } from './scene.js';
+import { fileToSkin, loadSkin } from './skin.js';
 import { hasFirebase, openOnline, openLocal } from './net.js';
 
 const $ = (q, el = document) => el.querySelector(q);
@@ -9,7 +10,7 @@ const esc = (t) => String(t).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const store = { get: (k) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* sem armazenamento */ } } };
 const btn = (a, label, cls = '', extra = '') => `<button class="btn ${cls}" data-a="${a}" ${extra}>${label}</button>`;
-const chip = (p) => `<img class="chip" src="${thumbs[p.tok]}" alt="${TOKENS[p.tok]}">`;
+const chip = (p) => (skins[p.id] ? `<span class="chip duo"><img class="face" style="--c:${COLORS[p.tok]}" src="${skins[p.id].face}" alt="Skin de ${esc(p.name)}"><img class="mini" src="${thumbs[p.tok]}" alt="${TOKENS[p.tok]}"></span>` : `<img class="chip" src="${thumbs[p.tok]}" alt="${TOKENS[p.tok]}">`);
 const pic = (t) => (t.foto ? `<img class="foto" src="${esc(t.foto)}" alt="">` : ICONS[t.icon]);
 const soundText = () => `${muted ? '🔇' : '🔊'}<span class="lbl"> ${muted ? 'Som desligado' : 'Som ligado'}</span>`;
 const drawSound = () => document.querySelectorAll('[data-a=mute]').forEach((b) => { b.innerHTML = soundText(); b.setAttribute('aria-label', muted ? 'Ligar o som' : 'Desligar o som'); });
@@ -17,6 +18,7 @@ const drawZoom = () => { const b = $('[data-a=zoom]'); if (b) { b.innerHTML = `�
 const swatch = (t) => (t.color ? `--c:${t.color}` : '');
 
 let net = null, S = null, queue = [], busy = false, online = {}, linked = true, boardReady = false, view = null, thumbs = [];
+let skins = {}, skinJob = 0; // skins já carregadas, por jogador
 let managing = false, asked = 0;
 let shown = {}; // posição e dinheiro que estão na tela enquanto a animação roda
 let muted = store.get('ib-mudo') === '1';
@@ -42,12 +44,28 @@ const sfx = {
   win: () => [523, 659, 784, 1047, 784, 1047].forEach((f, i) => beep(f, 0.22, 'triangle', i * 0.14)),
 };
 
+/* ---------- skins ---------- */
+async function gotSkins(map) {
+  const job = ++skinJob, fresh = {};
+  await Promise.all(Object.entries(map).map(async ([id, url]) => { try { fresh[id] = skins[id]?.url === url ? skins[id] : await loadSkin(url); } catch { /* ignora skin quebrada */ } }));
+  if (job !== skinJob || !net) return;
+  skins = fresh; if (S && !busy) render();
+}
+async function putSkin(id, url) {
+  try { await net.setSkin(id, url); if (!net.local) store.set('ib-skin', url || ''); return true; } catch (e) { console.error(e); toast('O banco não aceitou a skin. Publique as regras novas (database.rules.json) no Firebase.', 7000); return false; }
+}
+function pickSkin(id) {
+  const f = document.createElement('input'); f.type = 'file'; f.accept = 'image/png,.png';
+  f.onchange = async () => { try { const url = await fileToSkin(f.files[0]); if (net && await putSkin(id, url)) toast('Skin pronta!'); } catch (e) { toast(e.message, 5000); } };
+  f.click();
+}
+
 /* ---------- entrada ---------- */
 const urlCode = () => (new URLSearchParams(location.search).get('sala') || '').toUpperCase();
 function home() {
-  net = null; S = null; boardReady = false; queue = []; busy = false;
+  net = null; S = null; boardReady = false; skins = {}; skinJob++; queue = []; busy = false;
   const c = urlCode();
-  view.demo(true); view.overview();
+  view.demo(true); view.overview(); view.sit([0, 1, 2, 3, 4, 5].map((tok) => ({ id: `d${tok}`, tok, name: '' })));
   app.innerHTML = `<main class="menu panel"><h1>IFRN <span>Brothers</span></h1><p>Feche o bairro, levante as casas e quebre os amigos. De 2 a 6 jogadores.</p>
   ${hasFirebase ? `<label>Teu nome<input type="text" id="name" maxlength="14" autocomplete="nickname" value="${esc(store.get('ib-nome'))}"></label>
     ${c ? btn('enter', `Entrar na sala ${esc(c)}`) : btn('create', 'Criar sala')}
@@ -63,8 +81,9 @@ async function enter(code, el) {
   store.set('ib-nome', name); el.disabled = true;
   try {
     online = {}; linked = true;
-    net = await openOnline({ code, name, onState: receive, onPresence: (o) => { online = o; if (!busy) render(); }, onLink: (l) => { linked = l; if (!busy) render(); } });
+    net = await openOnline({ code, name, onState: receive, onSkins: gotSkins, onPresence: (o) => { online = o; if (!busy) render(); }, onLink: (l) => { linked = l; if (!busy) render(); } });
     history.replaceState(null, '', `?sala=${net.code}`);
+    const saved = store.get('ib-skin'); if (saved) putSkin(net.uid, saved);
     render();
   } catch (e) {
     console.error(e); el.disabled = false;
@@ -98,6 +117,7 @@ const snap = () => { shown = Object.fromEntries(S.players.map((p) => [p.id, { po
 // Se a aba ficar escondida a animação para; o limite de tempo evita que o jogo fique preso nela.
 const until = (p, ms) => Promise.race([p, wait(ms)]);
 const pieces = (id) => view.layout(S.players.map((p) => ({ id: p.id, tok: p.tok, out: p.out, pos: shown[p.id]?.pos ?? p.pos })), id);
+const sitAll = () => view.sit(S.players.map((p) => ({ id: p.id, tok: p.tok, name: p.name, out: p.out, skin: skins[p.id] })));
 async function animate(s, before) {
   if (!shown[s.players[0].id]) snap();
   pieces(before.players[before.turn].id); view.mark([]);
@@ -126,7 +146,7 @@ async function animate(s, before) {
       if (s.ev[i + 1]?.t !== 'cash') await wait(650);
     }
     if (e.t === 'buy' || e.t === 'build') { drawTiles(); sfx.up(); await until(view.pop(e.i), 900); }
-    if (e.t === 'turn') { pieces(e.p); view.rest(shown[e.p].pos); if (net.local || e.p === net.uid) sfx.turn(); }
+    if (e.t === 'turn') { pieces(e.p); view.rest(shown[e.p].pos); view.cheer(e.p); if (net.local || e.p === net.uid) sfx.turn(); }
     if (e.t === 'win') { sfx.win(); view.overview(); confetti(); }
   }
 }
@@ -145,17 +165,18 @@ function confetti() {
 
 /* ---------- sala ---------- */
 function lobby() {
-  boardReady = false; view.demo(true);
+  boardReady = false; view.demo(true); sitAll();
   const host = net.local || S.host === net.uid, mine = byId(S, me());
   app.innerHTML = `<main class="menu panel">
   ${net.local ? '<h2>Quem vai jogar?</h2>' : `<div><p class="note">Código da sala</p><p class="code">${net.code}</p></div>
     <div class="row">${btn('share', 'Mandar convite')}</div>`}
   <div class="seats">${S.players.map((p) => `<div class="seat">${chip(p)}${net.local
-    ? `<input type="text" class="grow" data-name="${p.id}" maxlength="14" value="${esc(p.name)}" aria-label="Nome do jogador">`
+    ? `<input type="text" class="grow" data-name="${p.id}" maxlength="14" value="${esc(p.name)}" aria-label="Nome do jogador"><button class="link" data-a="${skins[p.id] ? 'noskin' : 'skin'}" data-id="${p.id}">${skins[p.id] ? 'Tirar skin' : 'Skin'}</button>`
     : `<span class="grow">${esc(p.name)}${p.id === S.host ? ' <span class="note">(dono da sala)</span>' : ''}${online[p.id] ? '' : ' <span class="note">· offline</span>'}</span>`}
     ${host && p.id !== S.host ? `<button class="link" data-a="kick" data-id="${p.id}">Tirar</button>` : ''}</div>`).join('')}</div>
   ${net.local && S.players.length < 6 ? btn('add', 'Adicionar jogador', 'alt') : ''}
-  ${!net.local && mine ? `<div><p class="note" style="margin-bottom:6px">Teu personagem: ${TOKENS[mine.tok]}</p><div class="toks">${TOKENS.map((t, i) => `<button data-a="tok" data-i="${i}" title="${t}" aria-label="${t}" ${S.players.some((p) => p.tok === i) ? 'disabled' : ''}><img src="${thumbs[i]}" alt=""></button>`).join('')}</div></div>` : ''}
+  ${!net.local && mine ? `<div><p class="note" style="margin-bottom:6px">Tua peça no tabuleiro: ${TOKENS[mine.tok]}</p><div class="toks">${TOKENS.map((t, i) => `<button data-a="tok" data-i="${i}" title="${t}" aria-label="${t}" ${S.players.some((p) => p.tok === i) ? 'disabled' : ''}><img src="${thumbs[i]}" alt=""></button>`).join('')}</div>
+    <div class="skin">${skins[mine.id] ? `<img src="${skins[mine.id].body}" alt="Tua skin">` : ''}<div class="grow">${btn('skin', skins[mine.id] ? 'Trocar skin' : 'Usar minha skin', 'alt', `data-id="${mine.id}"`)}${skins[mine.id] ? `<button class="link" data-a="noskin" data-id="${mine.id}">Tirar</button>` : ''}<p class="note">É quem senta na mesa. PNG de skin do Minecraft, 64×64 ou 64×32.</p></div></div></div>` : ''}
   ${host ? `<label>Duração<select id="max"><option value="0">Até sobrar um</option><option value="15">15 rodadas (rápida)</option><option value="30">30 rodadas</option></select></label>` : ''}
   ${host ? btn('start', S.players.length < 2 ? 'Falta pelo menos mais um' : 'Começar partida', '', S.players.length < 2 ? 'disabled' : '') : '<p class="note">Esperando o dono da sala começar.</p>'}
   <div class="row"><button class="link" data-a="mute">${soundText()}</button><button class="link" data-a="quit">Sair</button></div></main>`;
@@ -242,7 +263,7 @@ function render() {
   if (!S || !net) return;
   if (S.phase === 'lobby') return lobby();
   if (!boardReady) { snap(); buildTable(); }
-  drawTiles(); if (!busy) snap(); pieces(S.phase === 'play' ? current(S).id : null); drawPlayers(); drawActs();
+  drawTiles(); sitAll(); if (!busy) snap(); pieces(S.phase === 'play' ? current(S).id : null); drawPlayers(); drawActs();
   $('#info').textContent = `Rodada ${Math.min(S.round, S.max || Infinity)}${S.max ? ` de ${S.max}` : ''}${net.local ? '' : ` · sala ${net.code}`}`;
   drawSound(); drawZoom();
   $('.log').innerHTML = S.log.slice().reverse().map((l) => `<p>${esc(l)}</p>`).join('');
@@ -313,6 +334,7 @@ function rules() {
   <li>Cada bairro tem uma cor e 2 ou 3 casas no tabuleiro. Comprou todas? O aluguel dobra e dá pra construir até 3 casas e um sobrado em cada uma, sempre por igual.</li>
   <li>Estabelecimentos formam dois monopólios: <b>Bambam + Vaneide</b> (rosa) e <b>Josivan Solar + Educandário + Chafariz</b> (turquesa). Eles cobram pelos dados, e com o grupo completo o aluguel dispara.</li>
   <li>Tu tem 90 segundos pra jogar os dados e mais 90 pra agir. Acabou o tempo, a vez passa. Se estiver devendo, o jogo vende e penhora por ti.</li>
+  <li>Na sala, cada um pode subir a própria skin de Minecraft em PNG. Ela senta na mesa e joga com a peça que tu escolher.</li>
   <li>Toque no tabuleiro pra ver de perto: a câmera acompanha a jogada, arrastar desliza, e tocar numa casa abre os detalhes. Pra afastar, toque no centro ou na mesa.</li>
   <li>No teclado, Z aproxima e afasta, espaço joga os dados e passa a rodada, e M liga ou desliga o som.</li>
   <li>Dados iguais dão direito a jogar de novo, até duas vezes seguidas.</li>
@@ -332,7 +354,7 @@ async function send(a, as = me()) {
 function quit() { net?.close(); net = null; dlg.close(); history.replaceState(null, '', location.pathname); home(); }
 const wrap = {
   create: (el) => enter(null, el), enter: (el) => enter($('#code').value || urlCode() || '?', el),
-  local: () => { net = { local: true }; net = openLocal({ onState: receive }); render(); },
+  local: () => { net = { local: true }; net = openLocal({ onState: receive, onSkins: gotSkins }); render(); },
   rules, close: () => { managing = false; dlg.close(); }, quit: async () => { if (!net.local) await send({ t: 'leave' }); quit(); },
   askquit: () => (S.phase === 'over' ? quit() : confirmBox(net.local ? 'Encerrar a partida?' : 'Sair? Tu quebra e perde tudo.', net.local ? 'drop' : 'quit', 'Sair')), drop: quit,
   askbust: () => confirmBox('Declarar falência? Tu sai do jogo.', 'bust', 'Quebrar de vez'),
@@ -343,6 +365,7 @@ const wrap = {
     try { await navigator.clipboard.writeText(url); toast('Link copiado. Manda no grupo!'); } catch { toast(url); }
   },
   add: () => { const n = [2, 3, 4, 5, 6].find((i) => !byId(S, `L${i}`)); send({ t: 'join', name: `Jogador ${n}` }, `L${n}`); },
+  skin: (el) => pickSkin(el.dataset.id), noskin: (el) => putSkin(el.dataset.id, null),
   tok: (el) => send({ t: 'tok', i: +el.dataset.i }), kick: (el) => send({ t: 'kick', id: el.dataset.id }),
   tile: (el) => { managing = false; deed(+el.dataset.i); }, mine, turn: () => view.turn(), flat: () => { view.flat(); drawZoom(); }, zoom: () => { if (view.close) view.away(); else view.zoomTile(shown[current(S).id].pos); drawZoom(); }, goride: () => send({ t: 'ride', i: +$('#ride').value }),
   trade: () => tradeForm(), result,

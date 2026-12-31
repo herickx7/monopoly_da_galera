@@ -37,6 +37,10 @@ input[type=text], input[type=number], select { width: 100%; min-height: 46px; bo
 hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 2px 0; }
 .chip { flex: none; width: 46px; height: 46px; object-fit: contain; }
 
+.chip.duo { position: relative; display: block; } .duo .face { position: absolute; left: 2px; top: 2px; width: 36px; height: 36px; image-rendering: pixelated; border-radius: 6px; border: 3px solid var(--c); } .duo .mini { position: absolute; right: -5px; bottom: -4px; width: 27px; height: 27px; object-fit: contain; }
+.skin { display: flex; gap: 14px; align-items: center; margin-top: 12px; }
+.skin img { width: 48px; height: 96px; image-rendering: pixelated; flex: none; }
+.skin .note { font-size: 15px; margin-top: 6px; }
 /* Entrada e sala */
 .menu { position: absolute; left: clamp(12px, 5vw, 72px); top: 50%; transform: translateY(-50%); width: min(400px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow: auto; padding: 26px; display: grid; gap: 14px; }
 .menu h1 { font-size: 50px; color: var(--blue); }
@@ -68,7 +72,7 @@ hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 2px 0; }
 .float { position: absolute; right: 10px; top: 4px; font: 400 21px/1 Slab, serif; animation: float 1.4s forwards; pointer-events: none; text-shadow: 0 0 4px #fff, 0 0 4px #fff; }
 .float.up { color: #078a45; } .float.dn { color: #d8321a; }
 @keyframes float { 15% { opacity: 1; } to { transform: translateY(-36px); opacity: 0; } }
-.log { flex: 0 1 auto; min-height: 60px; max-height: 260px; overflow-y: auto; display: flex; flex-direction: column-reverse; gap: 5px; padding: 11px 13px; color: var(--soft); font-size: 16px; }
+.log { flex: 0 1 auto; min-height: 60px; max-height: 170px; overflow-y: auto; display: flex; flex-direction: column-reverse; gap: 5px; padding: 11px 13px; color: var(--soft); font-size: 16px; }
 .log p:first-child { color: var(--text); }
 .tools { position: absolute; right: 14px; top: 14px; display: flex; gap: 6px; }
 .tools button { min-width: 46px; height: 46px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); cursor: pointer; font-weight: 700; }
@@ -151,7 +155,7 @@ kbd { font: 700 13px/1 Barlow, sans-serif; margin-left: 6px; padding: 3px 6px; b
   .title { order: 2; align-self: flex-start; padding: 3px 10px; height: 46px; display: grid; align-items: center; max-width: calc(100vw - 262px); font-size: 14px; line-height: 1.1; }
   .title h2 { display: none; }
   .plist { grid-template-columns: 1fr 1fr; }
-  .player { padding: 2px 7px 2px 2px; gap: 5px; } .player .chip { width: 36px; height: 36px; }
+  .player { padding: 2px 7px 2px 2px; gap: 5px; } .player .chip { width: 36px; height: 36px; } .duo .face { width: 29px; height: 29px; } .duo .mini { width: 22px; height: 22px; }
   .player .name { font-size: 15px; } .money { font-size: 16px; } .dots i { width: 7px; height: 7px; }
   .left .log { display: none; }
   .tools { right: 8px; bottom: 8px; gap: 4px; } .tools .lbl, .tools .help { display: none; } .tools button { min-width: 40px; padding: 0 7px; font-size: 14px; }

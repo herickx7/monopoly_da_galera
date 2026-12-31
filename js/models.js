@@ -125,6 +125,30 @@ export function cactus(g, k, y) {
   for (const d of [-1, 1]) { const h = d > 0 ? 0.26 : 0.36; add(g, cap(0.055 * k, 0.12 * k), m, [d * 0.15 * k, y + h * k, 0], [0, 0, Q]); col(0.06, 0.17, [d * 0.24 * k, y + (h + 0.11) * k, 0]); }
   add(g, ball(0.055 * k), mat('#ff5c9d', 0.6), [0, y + 0.67 * k, 0]);
 }
+// Boneco de blocos com a skin do jogador: duas malhas (corpo e camada de fora) e uma textura.
+function skinBox(geos, u, v, w, h, d, x, y, z, grow, rot = 0) {
+  const g = new THREE.BoxGeometry(w + grow * 2, h + grow * 2, d + grow * 2), uv = g.attributes.uv;
+  const faces = [[u + d + w, v + d, d, h], [u, v + d, d, h], [u + d, v, w, d], [u + d + w, v, w, d], [u + d, v + d, w, h], [u + 2 * d + w, v + d, w, h]];
+  faces.forEach(([a, b, fw, fh], f) => { const e = 0.02, l = (a + e) / 64, q = (a + fw - e) / 64, t = 1 - (b + e) / 64, m = 1 - (b + fh - e) / 64; [[l, t], [q, t], [l, m], [q, m]].forEach(([p, o], n) => uv.setXY(f * 4 + n, p, o)); });
+  if (rot) { g.translate(0, -h / 2, 0); g.rotateX(rot); g.translate(0, h / 2, 0); }
+  g.translate(x, y, z); geos.push(g);
+}
+// k = tamanho de um pixel da skin. O boneco olha pra +z, com o assento na altura 0.
+export function makeSeated(skin, k = 0.34) {
+  const out = new THREE.Group(), tex = new THREE.CanvasTexture(skin.canvas), aw = skin.slim ? 3 : 4, ax = 4 + aw / 2;
+  tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false;
+  const layer = (grow, head, p, m) => {
+    const l = [];
+    skinBox(l, ...p[0], 8, 8, 8, 0, 28, 0, head, 0.16); skinBox(l, ...p[1], 8, 12, 4, 0, 18, 0, grow);
+    skinBox(l, ...p[2], aw, 12, 4, -ax, 18, 0, grow, -1.42); skinBox(l, ...p[3], aw, 12, 4, ax, 18, 0, grow, -1.42);
+    skinBox(l, ...p[4], 4, 12, 4, -2.05, 6, 0, grow, -Q); skinBox(l, ...p[5], 4, 12, 4, 2.05, 6, 0, grow, -Q);
+    const mesh = new THREE.Mesh(mergeGeometries(l), m); mesh.scale.setScalar(k); mesh.position.y = -10 * k; out.add(mesh);
+  };
+  layer(0, 0, [[0, 0], [16, 16], [40, 16], [32, 48], [0, 16], [16, 48]], new THREE.MeshLambertMaterial({ map: tex }));
+  layer(0.25, 0.5, [[32, 0], [16, 32], [40, 32], [48, 48], [0, 32], [0, 48]], new THREE.MeshLambertMaterial({ map: tex, alphaTest: 0.5, side: THREE.DoubleSide }));
+  out.userData.free = () => { tex.dispose(); out.children.forEach((o) => { o.geometry.dispose(); o.material.dispose(); }); };
+  return out;
+}
 export function makeToken(i) {
   const g = new THREE.Group(), c = mat(COLORS[i], 0.32, 0.1);
   add(g, cyl(0.42, 0.45, 0.06, 48), c, [0, 0.03, 0]); add(g, ring(0.425, 0.018), BRASS, [0, 0.06, 0], [Q, 0, 0]);

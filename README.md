@@ -53,6 +53,7 @@ Tudo fica em `js/data.js`: bairros, cores e preços (`BAIRROS`), ordem das casas
 | `js/net.js` | Salas online e modo local |
 | `js/scene.js` | Mesa, tabuleiro, câmera e animações em 3D |
 | `js/models.js` | Personagens, casas, dados e objetos em 3D |
+| `js/skin.js` | Leitura e conferência das skins |
 | `js/ui.js` | Telas, botões e som |
 | `js/vendor/three.js` | Three.js (licença MIT) |
 | `database.rules.json` | Regras de acesso do banco |
@@ -60,6 +61,10 @@ Tudo fica em `js/data.js`: bairros, cores e preços (`BAIRROS`), ordem das casas
 ## Colocar uma imagem tua na casa do imposto
 
 Ponha o arquivo na pasta do projeto (por exemplo `img/taxa.jpg`) e, em `js/data.js`, na linha `const TAX`, troque `foto: ''` por `foto: 'img/taxa.jpg'`. Use só imagem que tu possa publicar.
+
+## Skins
+
+Na sala, cada jogador pode subir a própria skin em PNG, que aparece sentada na mesa, no formato do Minecraft (64×64 ou 64×32). A imagem fica em `rooms/CÓDIGO/skins` no banco e também salva no navegador do dono, pra próxima partida. **Isso precisa das regras novas:** publique de novo o `database.rules.json` no Firebase.
 
 ## Desempenho
 

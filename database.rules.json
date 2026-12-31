@@ -15,6 +15,12 @@
             ".validate": "newData.isBoolean()"
           }
         },
+        "skins": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid",
+            ".validate": "newData.isString() && newData.val().length <= 30000 && newData.val().beginsWith('data:image/png;base64,')"
+          }
+        },
         "$other": { ".validate": false }
       }
     }

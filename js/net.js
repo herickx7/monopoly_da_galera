@@ -19,7 +19,7 @@ async function connect() {
 
 const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (n) => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[n % 31]).join('');
 
-export async function openOnline({ code, name, onState, onPresence, onLink }) {
+export async function openOnline({ code, name, onState, onPresence, onLink, onSkins }) {
   const { D, db, uid } = await connect();
   const creating = !code;
   code = creating ? newCode() : code.trim().toUpperCase();
@@ -50,6 +50,7 @@ export async function openOnline({ code, name, onState, onPresence, onLink }) {
   const offs = [
     D.onValue(D.ref(db, '.info/serverTimeOffset'), (v) => { offset = Number(v.val()) || 0; }),
     D.onValue(at('state'), (v) => { if (v.val()) onState(JSON.parse(v.val())); }),
+    D.onValue(at('skins'), (v) => onSkins(v.val() || {})),
     D.onValue(at('on'), (v) => onPresence(v.val() || {})),
     D.onValue(D.ref(db, '.info/connected'), async (v) => {
       onLink(v.val() === true);
@@ -62,12 +63,13 @@ export async function openOnline({ code, name, onState, onPresence, onLink }) {
     const s = JSON.parse((await D.get(at('state'))).val());
     if (s.phase === 'lobby') await send({ t: 'join', name });
   }
-  return { code, uid, now, send, close() { offs.forEach((f) => f()); D.remove(at(`on/${uid}`)); } };
+  return { code, uid, now, send, setSkin: (id, url) => D.set(at(`skins/${uid}`), url), close() { offs.forEach((f) => f()); D.remove(at(`on/${uid}`)); } };
 }
 
-export function openLocal({ onState }) {
+export function openLocal({ onState, onSkins }) {
+  const skins = {};
   let s = newRoom('L1');
   const push = (n) => { if (!n) return false; s = n; onState(s); return true; };
   push(act(act(s, 'L1', { t: 'join', name: 'Jogador 1' }), 'L2', { t: 'join', name: 'Jogador 2' }));
-  return { local: true, now: () => Date.now(), send: async (a, as) => push(act(s, as, a)), close() {} };
+  return { local: true, setSkin: async (id, url) => { if (url) skins[id] = url; else delete skins[id]; onSkins(skins); }, now: () => Date.now(), send: async (a, as) => push(act(s, as, a)), close() {} };
 }
