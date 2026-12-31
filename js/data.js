@@ -5,7 +5,10 @@ export const LAP_BONUS = 180;
 export const MUD = 10;
 export const MUD_FEE = 50;
 export const RIDE_FEE = 30;
-export const EST_FACTOR = 5;
+export const TURN_MS = 90000; // tempo pra rolar os dados e, depois de rolar, pra agir
+export const SELL = 0.7; // o banco recompra por 70% do preço
+// Aluguel dos estabelecimentos: dados vezes este número, conforme quantos do mesmo monopólio o dono tem
+export const EST_RENT = { dupla: [5, 12], trio: [5, 10, 18] };
 export const MAX_LV = 4;
 export const RENT_X = [1, 5, 12, 20, 28]; // aluguel com 0, 1, 2, 3 casas e sobrado
 
@@ -26,19 +29,23 @@ export const BAIRROS = {
   dom: { name: 'Dom Eliseu', price: 340, color: '#9438e0', tag: 'Portão eletrônico e carro na garagem.' },
   green: { name: 'Green Valley', price: 420, color: '#07b368', tag: 'Se perguntou o preço, não é pra você.' },
 };
-const est = (name, icon, tag) => ({ type: 'est', name, short: name, price: 170, icon, tag });
+const EST_COLOR = { dupla: '#ff3f9b', trio: '#0c9aa6' };
+const est = (group, name, icon, tag) => ({ type: 'est', group, color: EST_COLOR[group], name, short: name, price: 170, icon, tag });
 const card = () => ({ type: 'card', name: 'Fofoca', icon: 'fofoca', tag: 'Ouviu na calçada? Agora aguente.' });
+
+// Pra usar uma imagem tua nesta casa: ponha o arquivo na pasta do projeto e escreva o caminho em "foto" (ex.: 'img/taxa.jpg').
+const TAX = { type: 'tax', name: 'Lulinha', icon: 'latinha', foto: '', amount: 200, tag: 'Parou aqui, paga 200 de imposto. A latinha de Cana Braba é por tua conta.' };
 
 // 40 casas em sentido horário: um canto e nove casas, quatro vezes. Texto = bairro.
 const LAYOUT = [
   { type: 'start', name: 'Feira', icon: 'feira', tag: `Passou por aqui, ganhou ${LAP_BONUS}.` },
-  'centro', est('Bambam', 'calcinhaRosa', 'Varal sempre animado.'), 'centro', 'alto', 'alto', card(), 'alto', 'janduis', 'janduis',
+  'centro', est('dupla', 'Bambam', 'calcinhaRosa', 'Varal sempre animado.'), 'centro', 'alto', 'alto', card(), 'alto', 'janduis', 'janduis',
   { type: 'mud', name: 'Atoleiro', icon: 'atoleiro', tag: 'Choveu, atolou. Boa sorte.' },
-  'janduis', est('Chafariz', 'chafariz', 'Água pra todo mundo. De graça, nunca.'), 'parati', 'parati', 'parati', 'boi', card(), 'boi', 'boi',
+  'janduis', est('trio', 'Chafariz', 'chafariz', 'Água pra todo mundo. De graça, nunca.'), 'parati', 'parati', 'parati', 'boi', card(), 'boi', 'boi',
   { type: 'rest', name: 'Rede na Sombra', icon: 'rede', tag: 'Descansou, ganhou 60.' },
-  'buraco', 'buraco', est('Educandário', 'escola', 'Quem estuda cobra aluguel.'), 'fruta', 'fruta', 'fruta', 'cohab', est('Vaneide', 'calcinhaRoxa', 'Renda fina, aluguel grosso.'), 'cohab',
+  'buraco', 'buraco', est('trio', 'Educandário', 'escola', 'Quem estuda cobra aluguel.'), 'fruta', 'fruta', 'fruta', 'cohab', est('dupla', 'Vaneide', 'calcinhaRoxa', 'Renda fina, aluguel grosso.'), 'cohab',
   { type: 'ride', name: 'Mototáxi', icon: 'moto', tag: `Pague ${RIDE_FEE} e desça onde quiser.` },
-  'cohab', 'dom', 'dom', card(), 'dom', est('Josivan Solar', 'sol', 'Aqui o sol trabalha de carteira assinada.'), 'green', { type: 'tax', name: 'Boleto', icon: 'boleto', amount: 120, tag: 'Venceu ontem. Pague 120.' }, 'green',
+  'cohab', 'dom', 'dom', card(), 'dom', est('trio', 'Josivan Solar', 'sol', 'Aqui o sol trabalha de carteira assinada.'), 'green', TAX, 'green',
 ];
 const seen = {};
 export const TILES = LAYOUT.map((t) => {
@@ -89,5 +96,5 @@ export const ICONS = {
   rede: svg(`<path stroke="#a9713f" stroke-width="4" d="M7 42V8M41 42V8"/><path fill="#f58b4c" d="M8 15q16 25 32 0-3 21-16 21T8 15z"/><path d="M14 24l2 9M24 28v8M34 24l-2 9M21 9h5l-5 6h5M31 4h4l-4 5h4"/>`),
   moto: svg(`<circle cx="11" cy="34" r="7" fill="#fff"/><circle cx="37" cy="34" r="7" fill="#fff"/><path fill="#ffd34d" d="M11 32 17 22h13l5 9-8 3h-9z"/><path fill="${k}" d="M12 19h12v4H14z"/><path d="M30 22 28 12h6M37 34 30 21"/>`),
   fofoca: svg(`<path fill="#fff" d="M4 7h27v17H16l-7 7v-7H4z"/><path fill="#ffd34d" d="M21 28h23v12h-4v5l-6-5H21z"/><path d="M10 13h15M10 18h9"/><path stroke-width="3.500" d="M28 34h.1M33 34h.1M38 34h.1"/>`),
-  boleto: svg(`<path fill="#fff" d="M9 4h30v40l-5-4-5 4-5-4-5 4-5-4-5 4z"/><path d="M15 11h18M15 17h11"/><path stroke-width="3" d="M15 24v9M20 24v9M28 24v9M33 24v9"/><path stroke-width="1.500" d="M24 24v9"/>`),
+  latinha: svg(`<path fill="#d5dbe0" d="M15 7h18l3 5H12z"/><path fill="#16a3a0" d="M12 12h24v26H12z"/><path fill="#d5dbe0" d="M12 38h24l-3 5H15z"/><path fill="#fff3c4" d="M12 18h24v14H12z"/><path stroke="#2f9e44" stroke-width="3" d="M20 31V20M25 31V19M30 31V21"/><path stroke-width="1.500" d="M18.500 25h3M23.500 23h3M23.500 27h3M28.500 26h3"/><path stroke="#2f9e44" d="M25 20q-4-1-5-4M25 20q4-1 6-4"/><path fill="#fff" d="M21 5h6v3h-6z"/><path stroke="#fff" d="M15.500 14.500h6"/>`),
 };

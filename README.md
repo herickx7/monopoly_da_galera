@@ -57,6 +57,10 @@ Tudo fica em `js/data.js`: bairros, cores e preços (`BAIRROS`), ordem das casas
 | `js/vendor/three.js` | Three.js (licença MIT) |
 | `database.rules.json` | Regras de acesso do banco |
 
+## Colocar uma imagem tua na casa do imposto
+
+Ponha o arquivo na pasta do projeto (por exemplo `img/taxa.jpg`) e, em `js/data.js`, na linha `const TAX`, troque `foto: ''` por `foto: 'img/taxa.jpg'`. Use só imagem que tu possa publicar.
+
 ## Desempenho
 
 O jogo só desenha quando algo se mexe e baixa a resolução e as sombras sozinho em aparelho mais fraco. Se travar no PC, confira se a aceleração de hardware do navegador está ligada.

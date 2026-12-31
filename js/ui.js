@@ -1,5 +1,5 @@
-import { TILES, ICONS, TOKENS, COLORS, LEVELS, GAME, MAX_LV, EST_FACTOR, LAP_BONUS, START_CASH, MUD_FEE, RIDE_FEE } from './data.js';
-import { byId, current, ownedBy, options, tradable, groupOf, hasSet, rentAt, rentOf, redeemCost, pawnValue, worth } from './engine.js';
+import { TILES, ICONS, TOKENS, COLORS, LEVELS, GAME, MAX_LV, EST_RENT, TURN_MS, LAP_BONUS, START_CASH, MUD_FEE, RIDE_FEE } from './data.js';
+import { byId, current, ownedBy, options, tradable, groupOf, hasSet, rentAt, rentOf, redeemCost, sellValue, pawnValue, worth } from './engine.js';
 import { createScene, tokenThumbs } from './scene.js';
 import { hasFirebase, openOnline, openLocal } from './net.js';
 
@@ -10,9 +10,13 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const store = { get: (k) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* sem armazenamento */ } } };
 const btn = (a, label, cls = '', extra = '') => `<button class="btn ${cls}" data-a="${a}" ${extra}>${label}</button>`;
 const chip = (p) => `<img class="chip" src="${thumbs[p.tok]}" alt="${TOKENS[p.tok]}">`;
+const pic = (t) => (t.foto ? `<img class="foto" src="${esc(t.foto)}" alt="">` : ICONS[t.icon]);
+const soundText = () => `${muted ? '🔇' : '🔊'}<span class="lbl"> ${muted ? 'Som desligado' : 'Som ligado'}</span>`;
+const drawSound = () => document.querySelectorAll('[data-a=mute]').forEach((b) => { b.innerHTML = soundText(); b.setAttribute('aria-label', muted ? 'Ligar o som' : 'Desligar o som'); });
 const swatch = (t) => (t.color ? `--c:${t.color}` : '');
 
 let net = null, S = null, queue = [], busy = false, online = {}, linked = true, boardReady = false, view = null, thumbs = [];
+let managing = false, asked = 0;
 let shown = {}; // posição e dinheiro que estão na tela enquanto a animação roda
 let muted = store.get('ib-mudo') === '1';
 
@@ -50,7 +54,7 @@ function home() {
     ${c ? '<button class="link" data-a="create">Criar outra sala</button>' : ''}<hr>`
     : '<p class="note">O modo online liga quando as chaves do Firebase entram em <b>js/config.js</b>.</p>'}
   ${btn('local', 'Jogar neste aparelho', hasFirebase ? 'alt' : '')}
-  <button class="link" data-a="rules">Como se joga</button></main>`;
+  <div class="row"><button class="link" data-a="rules">Como se joga</button><button class="link" data-a="mute">${soundText()}</button></div></main>`;
 }
 async function enter(code, el) {
   const name = $('#name').value.trim();
@@ -82,7 +86,7 @@ async function drain() {
     const before = S; S = s;
     if (s.phase !== 'lobby') {
       if (fresh || !boardReady) snap();
-      else { dlg.close(); drawActs(false); await animate(s, before); snap(); }
+      else { if (!managing) dlg.close(); drawActs(false); await animate(s, before); snap(); }
     }
     render();
   }
@@ -111,7 +115,7 @@ async function animate(s, before) {
     if (e.t === 'land') { pieces(e.p); view.mark([e.i]); await wait(500); view.mark([]); }
     if (e.t === 'card') {
       sfx.card();
-      const g = document.createElement('div'); g.className = 'gossip'; g.innerHTML = `<div>${ICONS.fofoca}<p>${esc(e.x)}</p></div>`;
+      const g = document.createElement('div'); g.className = 'gossip'; g.innerHTML = `<div>${e.i === undefined ? ICONS.fofoca : pic(TILES[e.i])}<p>${esc(e.x)}</p></div>`;
       app.append(g); await wait(2900); g.remove();
     }
     if (e.t === 'cash') {
@@ -153,7 +157,7 @@ function lobby() {
   ${!net.local && mine ? `<div><p class="note" style="margin-bottom:6px">Teu personagem: ${TOKENS[mine.tok]}</p><div class="toks">${TOKENS.map((t, i) => `<button data-a="tok" data-i="${i}" title="${t}" aria-label="${t}" ${S.players.some((p) => p.tok === i) ? 'disabled' : ''}><img src="${thumbs[i]}" alt=""></button>`).join('')}</div></div>` : ''}
   ${host ? `<label>Duração<select id="max"><option value="0">Até sobrar um</option><option value="15">15 rodadas (rápida)</option><option value="30">30 rodadas</option></select></label>` : ''}
   ${host ? btn('start', S.players.length < 2 ? 'Falta pelo menos mais um' : 'Começar partida', '', S.players.length < 2 ? 'disabled' : '') : '<p class="note">Esperando o dono da sala começar.</p>'}
-  <button class="link" data-a="quit">Sair</button></main>`;
+  <div class="row"><button class="link" data-a="mute">${soundText()}</button><button class="link" data-a="quit">Sair</button></div></main>`;
   if (host) $('#max').value = S.max;
 }
 
@@ -163,7 +167,7 @@ const myTurn = () => S.phase === 'play' && current(S).id === actor();
 function buildTable() {
   view.demo(false);
   app.innerHTML = `<div class="left"><div class="title panel"><h2>IFRN <span>Brothers</span></h2><p class="note" id="info"></p></div><div class="plist panel"></div><div class="log panel"></div></div>
-  <div class="tools"><button data-a="flat">Cima</button><button data-a="turn">Girar</button><button data-a="mute" aria-label="Ligar ou desligar o som"></button><button data-a="rules" aria-label="Como se joga">?</button><button data-a="askquit" aria-label="Sair da partida">✕</button></div>
+  <div class="tools"><button data-a="flat">Cima</button><button data-a="turn">Girar</button><button data-a="mute"></button><button data-a="rules" aria-label="Como se joga">?</button><button data-a="askquit" aria-label="Sair da partida">✕</button></div>
   <div class="dock panel" id="acts"></div>`;
   boardReady = true; view.restDice(S.dice); view.overview();
 }
@@ -172,50 +176,77 @@ function drawTiles() {
   view.mark(S.step === 'ride' && !busy && myTurn() && current(S).cash >= RIDE_FEE ? TILES.map((_, i) => i).filter((i) => i !== current(S).pos) : []);
 }
 const away = (p) => !net.local && !p.out && !online[p.id];
+// Quem está devendo aparece no negativo, em vermelho.
+const money = (p) => { const v = (shown[p.id]?.cash ?? p.cash) - (S.debt && !busy && p === current(S) ? S.debt.amt : 0); return `<span class="money ${v < 0 ? 'neg' : ''}">${v}</span>`; };
 function drawPlayers() {
   const boss = !net.local && (S.host === net.uid || !online[S.host]);
-  $('.plist').innerHTML = S.players.map((p) => `<div class="player ${S.phase === 'play' && p === current(S) ? 'now' : ''} ${p.out ? 'out' : ''}" data-p="${p.id}">${chip(p)}<span class="grow"><span class="name">${esc(p.name)}${p.id === net.uid ? ' (tu)' : ''}</span><span class="dots">${p.out ? 'quebrou' : away(p) ? 'offline' : ownedBy(S, p.id).map((i) => `<i style="${swatch(TILES[i]) || '--c:#0f8ea3'}"></i>`).join('')}</span></span>
-  ${away(p) && boss && S.phase === 'play' ? `<button class="link" data-a="kick" data-id="${p.id}">Tirar</button>` : ''}<span class="money">${shown[p.id]?.cash ?? p.cash}</span></div>`).join('');
+  $('.plist').innerHTML = S.players.map((p) => `<div class="player ${S.phase === 'play' && p === current(S) ? 'now' : ''} ${p.out ? 'out' : ''}" data-p="${p.id}">${chip(p)}<span class="grow"><span class="name">${esc(p.name)}${p.id === net.uid ? ' (tu)' : ''}</span><span class="dots">${p.out ? 'quebrou' : away(p) ? 'offline' : ownedBy(S, p.id).sort((a, b) => (TILES[a].group > TILES[b].group ? 1 : -1)).map((i) => `<i class="${hasSet(S, i) ? 'full' : ''}" title="${TILES[i].name}" style="${swatch(TILES[i])}"></i>`).join('')}</span></span>
+  ${away(p) && boss && S.phase === 'play' ? `<button class="link" data-a="kick" data-id="${p.id}">Tirar</button>` : ''}${money(p)}</div>`).join('');
 }
 const say = (t) => `<p class="say">${t}</p>`;
-const deedCard = (t, line) => `<div class="deed" style="${swatch(t)}"><header><h3>${t.name}</h3></header><div class="body">${ICONS[t.icon]}<p>${line}</p></div></div>`;
+const deedCard = (t, line) => `<div class="deed" style="${swatch(t)}"><header><h3>${t.name}</h3></header><div class="body">${pic(t)}<p>${line}</p></div></div>`;
+const monopoly = (i) => groupOf(i).map((j) => TILES[j].name).join(' + ');
+const key = '<kbd>espaço</kbd>';
 function drawActs(on = !busy) {
   const box = $('#acts'); if (!box) return;
-  if (S.phase === 'over') { box.innerHTML = say(`${esc(byId(S, S.winner).name)} é o novo dono de Assú!`) + `<div class="acts">${btn('result', 'Ver resultado')}</div>`; return; }
+  const put = (text, buttons = '', card = '') => { box.innerHTML = `<div class="head">${card || say(text)}<span class="clock" role="timer"></span></div>${buttons ? `<div class="acts">${buttons}</div>` : ''}<div class="bar"><i></i></div>`; drawClock(); };
+  if (S.phase === 'over') { put(`${esc(byId(S, S.winner).name)} é o novo dono de Assú!`, btn('result', 'Ver resultado')); return; }
   const p = current(S), t = TILES[p.pos], nm = esc(p.name);
-  if (!on) { box.innerHTML = say(`Vez de ${nm}`); return; }
-  if (!linked) { box.innerHTML = say('Sem conexão. Tentando voltar…'); return; }
+  box.classList.toggle('mine-turn', myTurn());
+  if (!on) { put(`Vez de ${nm}`); return; }
+  if (!linked) { put('Sem conexão. Tentando voltar…'); return; }
   if (!myTurn()) {
-    const doing = { roll: 'vai jogar os dados', buy: `tá pensando em comprar ${t.name}`, ride: 'tá escolhendo onde o mototáxi para', debt: 'tá devendo e se virando', end: 'tá fechando a vez' }[S.step];
-    box.innerHTML = say(`${nm} ${doing}.`) + `<div class="acts">${away(p) ? btn('skip', 'Pular a vez (offline)', 'alt') : ''}${btn('mine', 'Meus bairros', 'alt')}</div>`; return;
+    const doing = { roll: 'vai jogar os dados', buy: `tá pensando em comprar ${t.name}`, ride: 'tá escolhendo onde o mototáxi para', debt: 'tá negativado e se virando', end: 'tá fechando a vez' }[S.step];
+    put(`${nm} ${doing}.`, away(p) ? btn('skip', 'Pular a vez (offline)', 'alt') : ''); return;
   }
   const who = net.local ? `${nm}, ` : '', up = (x) => (who ? x : x[0].toUpperCase() + x.slice(1));
   const waiting = S.trade && !net.local && S.trade.from === net.uid;
-  const extra = btn('mine', 'Meus bairros', 'alt') + (waiting ? btn('decline', 'Cancelar troca', 'alt') : S.trade ? '' : btn('trade', 'Propor troca', 'alt'));
-  let h = waiting ? `<p class="note">Esperando ${esc(byId(S, S.trade.to).name)} responder a troca.</p>` : '';
-  const acts = (x) => `<div class="acts">${x}${extra}</div>`;
-  if (S.step === 'roll' && p.stuck) h += say(who + up('tu tá atolado. Tire 7 ou mais pra sair.')) + acts(btn('roll', 'Tentar a sorte', 'wide') + btn('unstick', `Chamar trator (${MUD_FEE})`, 'alt wide', p.cash < MUD_FEE ? 'disabled' : ''));
-  else if (S.step === 'roll') h += say(S.again ? who + up('dados iguais! Joga de novo.') : who + up('é tua vez.')) + acts(btn('roll', 'Jogar dados', 'wide'));
-  else if (S.step === 'buy') h += deedCard(t, `${t.type === 'lot' ? `Aluguel a partir de ${t.rent}` : `Aluguel: dados × ${EST_FACTOR}`}<br>${who ? `Caixa de ${nm}` : 'Teu caixa'}: ${p.cash}`) + `<div class="acts two">${btn('buy', p.cash < t.price ? 'Falta dinheiro' : `Comprar (${t.price})`, '', p.cash < t.price ? 'disabled' : '')}${btn('pass', 'Deixar', 'alt')}</div>`;
-  else if (S.step === 'ride') h += p.cash < RIDE_FEE ? say('Sem dinheiro pro mototáxi.') + `<div class="acts">${btn('pass', 'Seguir', 'alt')}</div>`
-    : say(`Mototáxi por ${RIDE_FEE}. Toque numa casa do tabuleiro ou escolha aqui.`) + `<select id="ride" aria-label="Destino">${TILES.map((x, i) => (i === p.pos ? '' : `<option value="${i}">${x.name}${S.own[i] ? ` (${esc(byId(S, S.own[i].o).name)})` : x.price ? ` · ${x.price}` : ''}</option>`)).join('')}</select><div class="acts two">${btn('goride', 'Ir')}${btn('pass', 'Ficar', 'alt')}</div>`;
-  else if (S.step === 'debt') {
-    const ok = p.cash >= S.debt.amt;
-    h += say(ok ? `${who + up('tu já tem')} como pagar ${S.debt.amt}.` : `${who + up('tu deve')} ${S.debt.amt} e tem ${p.cash}. Venda casas ou penhore em Meus bairros.`) + acts(btn('settle', `Pagar ${S.debt.amt}`, 'wide', ok ? '' : 'disabled') + (ok ? '' : btn('askbust', 'Declarar falência', 'bad wide')));
+  const more = btn('mine', 'Gerenciar propriedades', 'alt') + (waiting ? btn('decline', 'Cancelar troca', 'alt') : S.trade ? '' : btn('trade', 'Propor troca', 'alt'));
+  const wait4 = waiting ? ` Esperando ${esc(byId(S, S.trade.to).name)} responder a troca.` : '';
+  if (S.step === 'roll' && p.stuck) put(who + up('tu tá atolado. Tire 7 ou mais pra sair.') + wait4, btn('roll', `Tentar a sorte ${key}`) + btn('unstick', `Chamar trator (${MUD_FEE})`, 'alt', p.cash < MUD_FEE ? 'disabled' : '') + more);
+  else if (S.step === 'roll') put((S.again ? who + up('dados iguais! Joga de novo.') : who + up('é tua vez!')) + wait4, btn('roll', `Jogar dados ${key}`) + more);
+  else if (S.step === 'buy') put('', btn('buy', p.cash < t.price ? 'Falta dinheiro' : `Comprar por ${t.price}`, '', p.cash < t.price ? 'disabled' : '') + btn('pass', 'Deixar', 'alt'), deedCard(t, `${t.type === 'lot' ? `Aluguel a partir de ${t.rent}` : `Monopólio: ${monopoly(p.pos)}`}<br>${who ? `Caixa de ${nm}` : 'Teu caixa'}: ${p.cash}`));
+  else if (S.step === 'ride') {
+    if (p.cash < RIDE_FEE) put('Sem dinheiro pro mototáxi.', btn('pass', 'Seguir'));
+    else put(`Mototáxi por ${RIDE_FEE}. Toque numa casa do tabuleiro ou escolha aqui.`, `<select id="ride" aria-label="Destino">${TILES.map((x, i) => (i === p.pos ? '' : `<option value="${i}">${x.name}${S.own[i] ? ` (${esc(byId(S, S.own[i].o).name)})` : x.price ? ` · ${x.price}` : ''}</option>`)).join('')}</select>${btn('goride', 'Ir')}${btn('pass', 'Ficar', 'alt')}`);
+  } else if (S.step === 'debt') {
+    const miss = S.debt.amt - p.cash;
+    if (miss <= 0) put(who + up('já dá pra quitar a dívida.') + wait4, btn('settle', `Pagar ${S.debt.amt}`) + more);
+    else put(`${who + up('tu tá negativado em')} ${miss}. Venda, penhore ou troque pra não quebrar.${wait4}`, more + btn('askbust', 'Declarar falência', 'bad'));
   } else {
     const can = ownedBy(S, p.id).some((i) => options(S, p.id, i).up);
-    h += say(who + up(can ? 'tu pode construir! Abra Meus bairros.' : 'feche negócio ou passe a vez.')) + acts(btn('end', 'Passar a vez', 'wide'));
+    put(who + up(can ? 'tu tem monopólio e pode construir!' : 'negocie ou passe a rodada.') + wait4, more + btn('end', `Passar a rodada ${key}`));
   }
-  box.innerHTML = h;
 }
+/* ---------- relógio de 90 segundos ---------- */
+let lastBeep = 0;
+function drawClock() {
+  const c = $('.clock'); if (!c || !S) return;
+  const on = S.phase === 'play' && S.until, left = on ? Math.max(0, Math.min(TURN_MS, S.until - net.now())) : 0, sec = Math.ceil(left / 1000);
+  c.textContent = on ? `${sec}s` : ''; c.classList.toggle('low', on && sec <= 15);
+  const b = $('.bar i'); b.style.transform = `scaleX(${left / TURN_MS})`; b.classList.toggle('low', on && sec <= 15);
+  if (on && sec <= 10 && sec > 0 && sec !== lastBeep && !busy && myTurn()) { lastBeep = sec; beep(880, 0.06, 'square', 0, 0.05); }
+}
+setInterval(() => {
+  if (!S || !net?.send || S.phase !== 'play' || !boardReady) return;
+  drawClock();
+  // Quem está na vez encerra na hora; os outros só entram se ele sumiu.
+  const late = net.now() - S.until;
+  if (busy || !S.until || late < (myTurn() ? 0 : 3000) || asked === S.seq) return;
+  asked = S.seq; managing = false; dlg.close();
+  net.send({ t: 'timeout', until: S.until }, actor()).then((ok) => { if (!ok) setTimeout(() => { asked = 0; }, 2000); }).catch(() => { asked = 0; });
+}, 250);
+
 function render() {
   if (!S || !net) return;
   if (S.phase === 'lobby') return lobby();
   if (!boardReady) { snap(); buildTable(); }
   drawTiles(); if (!busy) snap(); pieces(S.phase === 'play' ? current(S).id : null); drawPlayers(); drawActs();
   $('#info').textContent = `Rodada ${Math.min(S.round, S.max || Infinity)}${S.max ? ` de ${S.max}` : ''}${net.local ? '' : ` · sala ${net.code}`}`;
-  $('[data-a=mute]').textContent = muted ? '🔇' : '🔊';
+  drawSound();
   $('.log').innerHTML = S.log.slice().reverse().map((l) => `<p>${esc(l)}</p>`).join('');
+  if (managing && (!myTurn() || S.phase !== 'play')) { managing = false; dlg.close(); }
+  if (managing && !busy) mine();
   if (!busy && S.phase === 'over' && dlg.dataset.k !== `r${S.seq}`) result();
   if (!busy && S.trade && S.trade.to === me() && dlg.dataset.k !== `t${S.seq}`) tradeAsk();
 }
@@ -230,20 +261,30 @@ function deed(i) {
     const row = (a, b, on) => `<tr class="${on ? 'on' : ''}"><td>${a}</td><td>${b}</td></tr>`, set = o && hasSet(S, i);
     h += `<table>${row('Dono', o ? esc(byId(S, o.o).name) + (o.pawn ? ' (penhorado)' : '') : 'ninguém')}${row('Preço', t.price)}`;
     if (t.type === 'lot') h += row('Aluguel do terreno', t.rent, o && !set) + row(`Com o bairro completo (${groupOf(i).length} casas do tabuleiro)`, rentAt(i, 0, true), set && !o.lv) + [1, 2, 3, 4].map((l) => row(`Com ${LEVELS[l].toLowerCase()}`, rentAt(i, l), o?.lv === l)).join('') + row('Cada construção custa', t.up);
-    else h += row('Aluguel', `dados × ${EST_FACTOR} × estabelecimentos do dono`);
+    else { const g = EST_RENT[t.group], n = o ? groupOf(i).filter((j) => S.own[j]?.o === o.o).length : 0; h += row('Monopólio', monopoly(i)) + g.map((x, k) => row(k === g.length - 1 ? 'Com o monopólio completo' : `Com ${k + 1} de ${g.length}`, `dados × ${x}`, n === k + 1)).join(''); }
     h += '</table>';
     if (o && o.o === who) {
       if (t.type === 'lot' && !set) h += `<p class="note">Pra construir, falta comprar: ${groupOf(i).filter((j) => S.own[j]?.o !== who).map((j) => TILES[j].name).join(', ')}.</p>`;
       else if (t.type === 'lot' && !can.up && o.lv < MAX_LV && myTurn()) h += '<p class="note">Construa por igual no bairro todo. Terreno penhorado e falta de dinheiro também travam a obra.</p>';
-      const acts = (can.up ? btn('up', `Construir ${LEVELS[o.lv + 1].toLowerCase()} (${t.up})`, '', `data-i="${i}"`) : '') + (can.down ? btn('down', `Vender construção (+${t.up / 2})`, 'alt', `data-i="${i}"`) : '') + (can.pawn ? btn('pawn', `Penhorar (+${pawnValue(i)})`, 'alt', `data-i="${i}"`) : '') + (can.redeem ? btn('redeem', `Resgatar (${redeemCost(i)})`, '', `data-i="${i}"`) : '');
+      const acts = (can.up ? btn('up', `Construir ${LEVELS[o.lv + 1].toLowerCase()} (${t.up})`, '', `data-i="${i}"`) : '') + (can.down ? btn('down', `Vender construção (+${t.up / 2})`, 'alt', `data-i="${i}"`) : '') + (can.pawn ? btn('pawn', `Penhorar (+${pawnValue(i)})`, 'alt', `data-i="${i}"`) : '') + (can.redeem ? btn('redeem', `Resgatar (${redeemCost(i)})`, '', `data-i="${i}"`) : '') + (can.sell ? btn('sell', `Vender pro banco (+${sellValue(S, i)})`, 'alt', `data-i="${i}"`) : '');
       if (acts) h += `<div class="acts">${acts}</div>`;
     }
   }
-  open(h + close);
+  open(h + close); if (t.group) view.mark(groupOf(i));
 }
 function mine() {
-  const id = actor(), l = ownedBy(S, id);
-  open(`<h2>Bairros de ${esc(byId(S, id).name)}</h2>${l.length ? `<div class="mine">${l.map((i) => { const o = S.own[i], t = TILES[i], can = options(S, id, i); return `<button data-a="tile" data-i="${i}"><span class="sw" style="${swatch(t)}"></span><span class="grow">${t.name}</span><span class="note">${o.pawn ? 'penhorado' : can.up ? `construir (${t.up})` : o.lv ? LEVELS[o.lv].toLowerCase() : hasSet(S, i) ? 'bairro completo' : ''}</span></button>`; }).join('')}</div>` : '<p class="note">Nada ainda. Compre onde cair.</p>'}${close}`);
+  const id = actor(), p = byId(S, id), l = ownedBy(S, id), miss = S.debt ? S.debt.amt - p.cash : 0;
+  const groups = [...new Set(l.map((i) => TILES[i].group))], b = (a, i, label, c = 'alt') => `<button class="btn mini ${c}" data-a="${a}" data-i="${i}">${label}</button>`;
+  const html = groups.map((g) => {
+    const mineOf = l.filter((i) => TILES[i].group === g), all = groupOf(mineOf[0]), t = TILES[mineOf[0]], full = all.length === mineOf.length;
+    return `<section class="grp" style="${swatch(t)}"><h3><span>${t.type === 'lot' ? t.short : all.map((j) => TILES[j].name).join(' + ')}</span><span>${full ? 'Monopólio!' : `${mineOf.length} de ${all.length}`}</span></h3>${mineOf.map((i) => {
+      const o = S.own[i], can = options(S, id, i), x = TILES[i];
+      return `<div class="prop"><span class="grow">${x.name}<small>${o.pawn ? 'penhorado' : x.type === 'lot' ? `${LEVELS[o.lv]} · aluguel ${rentAt(i, o.lv, full)}` : `aluguel dados × ${EST_RENT[g][mineOf.length - 1]}`}</small></span>${can.up ? b('up', i, `Construir (${x.up})`, '') : ''}${can.redeem ? b('redeem', i, `Resgatar (${redeemCost(i)})`, '') : ''}${can.down ? b('down', i, `Vender casa (+${x.up / 2})`) : ''}${can.pawn ? b('pawn', i, `Penhorar (+${pawnValue(i)})`) : ''}${can.sell ? b('sell', i, `Vender (+${sellValue(S, i)})`) : ''}</div>`;
+    }).join('')}</section>`;
+  }).join('');
+  managing = true;
+  open(`<h2>Propriedades de ${esc(p.name)}</h2><p>Caixa: <b>${p.cash}</b>${miss > 0 ? `. <b class="neg">Faltam ${miss} pra quitar a dívida.</b>` : ''}</p>${html || '<p class="note">Nada ainda. Compre onde cair.</p>'}
+  ${html ? '<p class="note">Penhorar guarda o terreno pra resgatar depois. Vender devolve pro banco e outro pode comprar. Pra vender ou trocar um bairro, venda as casas antes.</p>' : ''}<div class="row">${S.debt && miss <= 0 ? btn('settle', `Pagar ${S.debt.amt}`) : ''}${close}</div>`, 'manage');
 }
 function tradeForm(toId) {
   const from = net.local ? current(S).id : net.uid, others = S.players.filter((p) => !p.out && p.id !== from), to = byId(S, toId || others[0].id);
@@ -269,11 +310,13 @@ function rules() {
   <li>Cada um começa com ${START_CASH}. Jogue os dados, ande e compre onde parar.</li>
   <li>Parou no que é dos outros? Paga aluguel. Passou na Feira? Ganha ${LAP_BONUS}.</li>
   <li>Cada bairro tem uma cor e 2 ou 3 casas no tabuleiro. Comprou todas? O aluguel dobra e dá pra construir até 3 casas e um sobrado em cada uma, sempre por igual.</li>
-  <li>Estabelecimentos cobram pelos dados e rendem mais juntos.</li>
+  <li>Estabelecimentos formam dois monopólios: <b>Bambam + Vaneide</b> (rosa) e <b>Josivan Solar + Educandário + Chafariz</b> (turquesa). Eles cobram pelos dados, e com o grupo completo o aluguel dispara.</li>
+  <li>Tu tem 90 segundos pra jogar os dados e mais 90 pra agir. Acabou o tempo, a vez passa. Se estiver devendo, o jogo vende e penhora por ti.</li>
+  <li>No teclado, espaço joga os dados e passa a rodada, e M liga ou desliga o som.</li>
   <li>Dados iguais dão direito a jogar de novo, até duas vezes seguidas.</li>
   <li>No Atoleiro, tire 7 ou mais ou pague ${MUD_FEE}. Na terceira tentativa tu sai de qualquer jeito.</li>
   <li>O Mototáxi leva pra qualquer casa por ${RIDE_FEE}.</li>
-  <li>Na tua vez, abra Meus bairros pra construir, vender ou penhorar. Troca é o jeito mais rápido de fechar bairro.</li>
+  <li>Na tua vez, abra Gerenciar propriedades pra construir, vender ou penhorar. Troca é o jeito mais rápido de fechar bairro.</li>
   <li>Quem não consegue pagar quebra. O último de pé vence, ou o mais rico se a partida tiver limite de rodadas.</li></ul>${close}`);
 }
 const confirmBox = (text, a, label) => open(`<h2>${text}</h2><div class="row">${btn(a, label, 'bad')}<button class="btn alt" data-a="close">Voltar</button></div>`);
@@ -288,10 +331,10 @@ function quit() { net?.close(); net = null; dlg.close(); history.replaceState(nu
 const wrap = {
   create: (el) => enter(null, el), enter: (el) => enter($('#code').value || urlCode() || '?', el),
   local: () => { net = { local: true }; net = openLocal({ onState: receive }); render(); },
-  rules, close: () => dlg.close(), quit: async () => { if (!net.local) await send({ t: 'leave' }); quit(); },
+  rules, close: () => { managing = false; dlg.close(); }, quit: async () => { if (!net.local) await send({ t: 'leave' }); quit(); },
   askquit: () => (S.phase === 'over' ? quit() : confirmBox(net.local ? 'Encerrar a partida?' : 'Sair? Tu quebra e perde tudo.', net.local ? 'drop' : 'quit', 'Sair')), drop: quit,
   askbust: () => confirmBox('Declarar falência? Tu sai do jogo.', 'bust', 'Quebrar de vez'),
-  mute: () => { muted = !muted; store.set('ib-mudo', muted ? '1' : ''); render(); },
+  mute: () => { muted = !muted; store.set('ib-mudo', muted ? '1' : ''); drawSound(); if (!muted) sfx.turn(); },
   share: async () => {
     const url = `${location.origin}${location.pathname}?sala=${net.code}`;
     if (navigator.share && matchMedia('(pointer: coarse)').matches) { try { await navigator.share({ title: GAME, text: `Bora jogar ${GAME}?`, url }); } catch { /* cancelou */ } return; }
@@ -299,7 +342,7 @@ const wrap = {
   },
   add: () => { const n = [2, 3, 4, 5, 6].find((i) => !byId(S, `L${i}`)); send({ t: 'join', name: `Jogador ${n}` }, `L${n}`); },
   tok: (el) => send({ t: 'tok', i: +el.dataset.i }), kick: (el) => send({ t: 'kick', id: el.dataset.id }),
-  tile: (el) => deed(+el.dataset.i), mine, turn: () => view.turn(), flat: () => view.flat(), goride: () => send({ t: 'ride', i: +$('#ride').value }),
+  tile: (el) => { managing = false; deed(+el.dataset.i); }, mine, turn: () => view.turn(), flat: () => view.flat(), goride: () => send({ t: 'ride', i: +$('#ride').value }),
   trade: () => tradeForm(), result,
   offer: () => {
     const ids = (k) => [...dlg.querySelectorAll(`[data-${k}]:checked`)].map((e) => +e.dataset[k]), n = (q) => Math.max(0, Math.floor(+$(q).value || 0));
@@ -314,7 +357,7 @@ document.addEventListener('click', (e) => {
   const a = el.dataset.a;
   if (wrap[a]) return wrap[a](el);
   const act = { t: a }; if (el.dataset.i) act.i = +el.dataset.i;
-  if (dlg.contains(el)) dlg.close();
+  if (dlg.contains(el) && !(managing && dlg.dataset.k === 'manage' && a !== 'settle')) { managing = false; dlg.close(); }
   send(act, a === 'again' ? (net.local ? S.host : net.uid) : undefined);
 });
 document.addEventListener('change', (e) => {
@@ -322,8 +365,17 @@ document.addEventListener('change', (e) => {
   if (e.target.id === 'with') tradeForm(e.target.value);
   if (e.target.dataset.name) send({ t: 'join', name: e.target.value }, e.target.dataset.name);
 });
+// Barra de espaço joga os dados ou passa a rodada. M liga e desliga o som.
+document.addEventListener('keydown', (e) => {
+  if (!S || !boardReady || dlg.open || e.ctrlKey || e.metaKey || e.altKey || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+  if (e.key.toLowerCase() === 'm' && !e.repeat) return wrap.mute();
+  if (e.code !== 'Space' || (e.target.tagName === 'BUTTON' && e.target.matches(':focus-visible'))) return;
+  e.preventDefault(); document.activeElement?.blur();
+  if (!e.repeat && !busy && linked && myTurn() && ['roll', 'end'].includes(S.step)) send({ t: S.step });
+});
 document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && ['name', 'code'].includes(e.target.id)) $('.menu .btn').click(); });
-dlg.addEventListener('cancel', (e) => { if (dlg.dataset.k?.startsWith('t')) e.preventDefault(); });
+dlg.addEventListener('close', () => { if (S && boardReady && !busy) drawTiles(); });
+dlg.addEventListener('cancel', (e) => { managing = false; if (dlg.dataset.k?.startsWith('t')) e.preventDefault(); });
 function tapTile(i) {
   if (!S || S.phase === 'lobby' || !boardReady || dlg.open) return;
   if (S.step === 'ride' && !busy && myTurn() && i !== current(S).pos && current(S).cash >= RIDE_FEE) send({ t: 'ride', i }); else deed(i);

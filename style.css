@@ -89,7 +89,7 @@ hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 2px 0; }
 
 /* Janelas */
 dialog { width: min(94vw, 440px); max-height: 90dvh; overflow: auto; border: 1px solid var(--line); border-radius: 14px; background: var(--solid); color: var(--text); padding: 20px; box-shadow: 0 20px 50px rgba(60, 25, 5, .45); }
-dialog::backdrop { background: rgba(20, 60, 90, .5); }
+dialog::backdrop { background: rgba(20, 60, 90, .3); }
 dialog[open] { animation: rise .2s; }
 @keyframes rise { from { transform: translateY(18px); opacity: 0; } }
 .sheet { display: grid; gap: 14px; }
@@ -113,20 +113,51 @@ tr.on td { color: var(--hot); }
 .confetti { position: fixed; top: -20px; width: 10px; height: 16px; z-index: 60; pointer-events: none; animation: fall 3.2s linear forwards; }
 @keyframes fall { to { transform: translateY(108vh) rotate(900deg); } }
 
-@media (max-width: 1000px) and (min-width: 761px) { .left { width: 220px; } .dock { width: 240px; } }
+/* painel da vez: centralizado no topo */
+.dock { left: 50%; right: auto; top: 14px; bottom: auto; transform: translateX(-50%); width: max-content; min-width: 380px; max-width: calc(100vw - 600px); padding: 12px 16px 0; gap: 10px; overflow: hidden; }
+.dock.mine-turn { outline: 3px solid var(--brass); }
+.head { display: flex; align-items: center; justify-content: center; gap: 14px; }
+.dock .acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.dock .acts .btn { white-space: nowrap; padding: 9px 14px; }
+.dock .acts select { width: 210px; }
+.clock { font: 400 22px/1 Slab, serif; color: var(--blue); min-width: 52px; text-align: right; font-variant-numeric: tabular-nums; }
+.clock.low { color: var(--hot); }
+.bar { height: 7px; margin: 0 -16px; background: #f1e2c1; }
+.bar i { display: block; height: 100%; background: var(--blue); transform-origin: left; transition: transform .25s linear; }
+.bar i.low { background: var(--hot); }
+.dock .deed { display: flex; align-items: stretch; }
+.dock .deed header { display: grid; place-items: center; max-width: 170px; text-align: center; }
+.dock .deed h3 { font-size: 19px; }
+.dock .deed .body { padding: 5px 12px; line-height: 1.2; }
+.dock .deed svg, .dock .deed .foto { width: 44px; height: 44px; }
+.foto { width: 64px; height: 64px; border-radius: 50%; object-fit: cover; flex: none; }
+.gossip .foto { width: 110px; height: 110px; }
+kbd { font: 700 13px/1 Barlow, sans-serif; margin-left: 6px; padding: 3px 6px; border-radius: 4px; background: rgba(35, 22, 13, .16); }
+.tools { top: auto; bottom: 14px; }
+.neg { color: var(--hot); }
+.dots i.full { box-shadow: 0 0 0 2px #23160d; }
+.grp { border: 2px solid var(--c); border-radius: 10px; overflow: hidden; }
+.grp h3 { display: flex; justify-content: space-between; gap: 10px; background: var(--c); color: #fff; padding: 8px 12px; font-size: 16px; text-shadow: 0 1px 3px rgba(0, 0, 0, .75); }
+.prop { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; padding: 8px 12px; border-top: 1px solid var(--line); }
+.prop .grow { flex: 1 1 100%; } .prop small { color: var(--soft); font-size: 15px; margin-left: 8px; }
+.btn.mini { min-height: 40px; padding: 5px 11px; font-size: 15px; }
+@media (pointer: coarse) { kbd { display: none; } }
+@media (max-width: 1100px) and (min-width: 761px) { .left { width: 220px; } .dock { min-width: 0; max-width: calc(100vw - 480px); } }
 @media (max-width: 760px) {
   .menu { left: 12px; top: auto; bottom: 12px; transform: none; width: calc(100vw - 24px); padding: 18px; gap: 11px; max-height: 78dvh; }
   .menu h1 { font-size: 36px; } .menu h1 span { display: inline; }
-  .left { left: 8px; right: 8px; top: 62px; bottom: auto; width: auto; }
-  .title { position: absolute; top: -54px; left: 0; padding: 5px 11px; height: 46px; line-height: 1.1; font-size: 15px; }
-  .title h2 { font-size: 14px; }
+  .left { left: 8px; right: 8px; top: auto; bottom: 8px; width: auto; gap: 8px; }
+  .title { order: 2; align-self: flex-start; padding: 3px 10px; height: 46px; display: grid; align-items: center; max-width: calc(100vw - 262px); font-size: 14px; line-height: 1.1; }
+  .title h2 { display: none; }
   .plist { grid-template-columns: 1fr 1fr; }
   .player { padding: 2px 7px 2px 2px; gap: 5px; } .player .chip { width: 36px; height: 36px; }
   .player .name { font-size: 15px; } .money { font-size: 16px; } .dots i { width: 7px; height: 7px; }
   .left .log { display: none; }
-  .tools { right: 8px; top: 8px; gap: 4px; } .tools button { min-width: 40px; padding: 0 7px; font-size: 14px; }
-  .dock { left: 8px; right: 8px; bottom: 8px; width: auto; padding: 12px; gap: 10px; }
-  .acts { grid-template-columns: 1fr 1fr; } .acts > :only-child, .acts > .wide { grid-column: 1 / -1; }
+  .tools { right: 8px; bottom: 8px; gap: 4px; } .tools .lbl { display: none; } .tools button { min-width: 40px; padding: 0 7px; font-size: 14px; }
+  .dock { left: 8px; right: 8px; top: 8px; transform: none; width: auto; min-width: 0; max-width: none; padding: 9px 12px 0; gap: 8px; }
+  .dock .head { gap: 8px; } .dock .deed { flex: 1; min-width: 0; } .dock .deed svg, .dock .deed .foto { display: none; } .dock .deed header { max-width: 42%; padding: 6px 10px; } .dock .deed h3 { font-size: 17px; } .dock .deed .body { font-size: 15px; padding: 5px 10px; }
+  .dock .acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .dock .acts .btn { white-space: normal; padding: 6px 8px; line-height: 1.1; min-height: 44px; }
+  .dock .acts [data-a=roll], .dock .acts [data-a=end], .dock .acts [data-a=settle], .dock .acts select, .dock .acts > :only-child { grid-column: 1 / -1; width: 100%; }
   .say { font-size: 18px; }
   .deed .body { padding: 6px 12px; } .deed header { padding: 8px 12px; } .deed svg { width: 50px; }
 }

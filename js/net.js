@@ -30,23 +30,25 @@ export async function openOnline({ code, name, onState, onPresence, onLink }) {
   else {
     const raw = (await D.get(at('state'))).val();
     if (!raw) throw new Error('Não achei essa sala. Confere o código?');
-    if (JSON.parse(raw).v !== 2) throw new Error('Essa sala é da versão antiga. Crie outra.');
+    if (JSON.parse(raw).v !== 3) throw new Error('Essa sala é da versão antiga. Crie outra.');
     const s = JSON.parse(raw), inside = s.players.some((p) => p.id === uid);
     if (!inside && s.phase !== 'lobby') throw new Error('Essa partida já começou.');
     if (!inside && s.players.length >= 6) throw new Error('A sala já está cheia (6 jogadores).');
   }
 
+  let offset = 0; const now = () => Date.now() + offset; // relógio do servidor, igual pra todos
   // A transação garante que duas jogadas ao mesmo tempo não se atropelem.
   const send = async (a) => {
     const r = await D.runTransaction(at('state'), (raw) => {
       if (raw === null) return raw;
-      const nextState = act(JSON.parse(raw), uid, a);
+      const nextState = act(JSON.parse(raw), uid, a, Math.random, now());
       return nextState ? JSON.stringify(nextState) : undefined;
     }, { applyLocally: false });
     return r.committed;
   };
 
   const offs = [
+    D.onValue(D.ref(db, '.info/serverTimeOffset'), (v) => { offset = Number(v.val()) || 0; }),
     D.onValue(at('state'), (v) => { if (v.val()) onState(JSON.parse(v.val())); }),
     D.onValue(at('on'), (v) => onPresence(v.val() || {})),
     D.onValue(D.ref(db, '.info/connected'), async (v) => {
@@ -60,12 +62,12 @@ export async function openOnline({ code, name, onState, onPresence, onLink }) {
     const s = JSON.parse((await D.get(at('state'))).val());
     if (s.phase === 'lobby') await send({ t: 'join', name });
   }
-  return { code, uid, send, close() { offs.forEach((f) => f()); D.remove(at(`on/${uid}`)); } };
+  return { code, uid, now, send, close() { offs.forEach((f) => f()); D.remove(at(`on/${uid}`)); } };
 }
 
 export function openLocal({ onState }) {
   let s = newRoom('L1');
   const push = (n) => { if (!n) return false; s = n; onState(s); return true; };
   push(act(act(s, 'L1', { t: 'join', name: 'Jogador 1' }), 'L2', { t: 'join', name: 'Jogador 2' }));
-  return { local: true, send: async (a, as) => push(act(s, as, a)), close() {} };
+  return { local: true, now: () => Date.now(), send: async (a, as) => push(act(s, as, a)), close() {} };
 }

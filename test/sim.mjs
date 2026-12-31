@@ -8,8 +8,8 @@ const seen = new Set();
 
 function play(seed, n, max) {
   const r = rng(seed);
-  let s = newRoom('p0'), moves = 0;
-  const go = (id, a) => { const x = act(s, id, a, r); if (x) { s = x; seen.add(a.t); check(); } return !!x; };
+  let s = newRoom('p0'), moves = 0, T = 1000;
+  const go = (id, a) => { const x = act(s, id, a, r, T); if (x) { s = x; seen.add(a.t); check(); } return !!x; };
   const check = () => {
     for (const p of s.players) assert(Number.isInteger(p.cash) && p.cash >= 0, `caixa inválido: ${p.cash}`);
     for (const i in s.own) {
@@ -22,6 +22,8 @@ function play(seed, n, max) {
   for (let i = 0; i < n; i++) go(`p${i}`, { t: 'join', name: `P${i}` });
   go('p0', { t: 'max', n: max }); go('p0', { t: 'start' });
   while (s.phase === 'play' && moves++ < 20000) {
+    T += 1000;
+    if (r() < 0.004) { assert(!go('p0', { t: 'timeout', until: s.until }), 'tempo acabou antes da hora'); const u = s.until; T = u + 1; assert(go('p0', { t: 'timeout', until: u })); assert(!go('p0', { t: 'timeout', until: u }), 'tempo contado duas vezes'); continue; }
     const p = current(s), id = p.id, mine = ownedBy(s, id);
     assert.equal(act(s, s.players.find((q) => q.id !== id).id, { t: 'roll' }, r), null, 'jogou fora da vez');
     if (s.step === 'buy') { if (!go(id, { t: 'buy' })) go(id, { t: 'pass' }); }
@@ -29,10 +31,10 @@ function play(seed, n, max) {
     else if (s.step === 'debt') {
       if (go(id, { t: 'settle' })) continue;
       const i = mine.find((j) => options(s, id, j).down), j = mine.find((x) => options(s, id, x).pawn);
-      if (i !== undefined) go(id, { t: 'down', i }); else if (j !== undefined) go(id, { t: 'pawn', i: j }); else go(id, { t: 'bust' });
+      if (i !== undefined) go(id, { t: 'down', i }); else if (j !== undefined) go(id, { t: r() < 0.7 ? 'pawn' : 'sell', i: j }); else go(id, { t: 'bust' });
     } else {
       if (s.step === 'end') {
-        const want = mine.flatMap((i) => (TILES[i].type === 'lot' ? groupOf(i) : [])).find((j) => s.own[j] && s.own[j].o !== id && tradable(s, s.own[j].o).includes(j));
+        const want = mine.flatMap((i) => groupOf(i)).find((j) => s.own[j] && s.own[j].o !== id && tradable(s, s.own[j].o).includes(j));
         if (want !== undefined && r() < 0.3) {
           const give = tradable(s, id).filter((i) => TILES[i].group !== TILES[want].group).slice(0, 1);
           if (go(id, { t: 'offer', to: s.own[want].o, give, get: [want], pay: Math.min(p.cash, 50), ask: 0 })) go(s.trade.to, { t: r() < 0.6 ? 'accept' : 'decline' });
@@ -47,6 +49,8 @@ function play(seed, n, max) {
 }
 
 assert.equal(TILES.length, 40);
+const names = (n) => groupOf(TILES.findIndex((t) => t.name === n)).map((i) => TILES[i].name).sort().join();
+assert.equal(names('Bambam'), 'Bambam,Vaneide'); assert.equal(names('Chafariz'), 'Chafariz,Educandário,Josivan Solar');
 for (const n of [2, 3, 4, 6]) {
   const r = Array.from({ length: 300 }, (_, i) => play(i * 97 + n, n, 0));
   const done = r.filter((x) => x !== null).sort((a, b) => a - b);
@@ -54,5 +58,5 @@ for (const n of [2, 3, 4, 6]) {
   assert(done.length > 285, 'partidas demais sem fim');
 }
 for (let i = 0; i < 100; i++) assert(play(i, 4, 15) !== null, 'o limite de rodadas não encerrou a partida');
-for (const t of ['buy', 'pass', 'ride', 'settle', 'down', 'pawn', 'redeem', 'bust', 'up', 'accept', 'decline', 'unstick', 'leave', 'skip']) assert(seen.has(t), `ação nunca testada: ${t}`);
+for (const t of ['buy', 'pass', 'ride', 'settle', 'down', 'pawn', 'sell', 'timeout', 'redeem', 'bust', 'up', 'accept', 'decline', 'unstick', 'leave', 'skip']) assert(seen.has(t), `ação nunca testada: ${t}`);
 console.log('Regras ok.');

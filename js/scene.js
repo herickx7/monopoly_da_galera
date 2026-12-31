@@ -62,10 +62,12 @@ const loadIcons = async () => Object.fromEntries(await Promise.all(Object.entrie
   const im = new Image(); im.src = `data:image/svg+xml,${encodeURIComponent(s.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="384" height="384" '))}`;
   try { await im.decode(); } catch { /* segue sem o ícone */ } return [k, im];
 })));
+const loadPhotos = (icons) => Promise.all(TILES.filter((t) => t.foto).map(async (t) => { const im = new Image(); im.src = t.foto; try { await im.decode(); icons[t.foto] = im; } catch { console.warn('Não achei a foto', t.foto); } }));
 function fit(x, text, max, size, font) { do { x.font = `${font.w} ${size}px ${font.f}`; size -= 1; } while (x.measureText(text).width > max && size > 6); return size; }
 const SLAB = { w: 400, f: 'Slab, Georgia, serif' }, SANS = { w: 700, f: 'Barlow, "Arial Narrow", sans-serif' };
 
-const boardTex = (icons) => canvas(small ? 2048 : 3072, small ? 2048 : 3072, (x, S) => {
+// q = de que lado a câmera está (0 a 3). Os textos são pintados sempre em pé pra quem olha.
+function paintBoard(x, S, icons, q) {
   const u = S / SIZE; x.textAlign = 'center'; x.textBaseline = 'middle';
   x.fillStyle = '#1a120d'; x.fillRect(0, 0, S, S);
   // miolo
@@ -76,7 +78,7 @@ const boardTex = (icons) => canvas(small ? 2048 : 3072, small ? 2048 : 3072, (x,
   x.restore();
   x.strokeStyle = '#ffd34d'; x.lineWidth = u * 0.045; x.strokeRect(m + u * 0.22, m + u * 0.22, n - u * 0.44, n - u * 0.44); x.lineWidth = u * 0.015; x.strokeRect(m + u * 0.32, m + u * 0.32, n - u * 0.64, n - u * 0.64);
   // brasão: palmas de carnaúba
-  x.save(); x.translate(c, c);
+  x.save(); x.translate(c, c); x.rotate(-q * Q);
   for (const d of [-1, 1]) for (let i = 0; i < 13; i++) {
     const a = Math.PI / 2 + d * (0.35 + i * 0.19); x.save(); x.translate(Math.cos(a) * u * 3.05, Math.sin(a) * u * 3.05); x.rotate(a + d * 1.05);
     x.fillStyle = i % 2 ? '#ffc928' : '#fff0a8'; x.beginPath(); x.moveTo(0, 0); x.quadraticCurveTo(u * 0.36, -u * 0.17, u * 0.8, 0); x.quadraticCurveTo(u * 0.36, u * 0.17, 0, 0); x.fill(); x.restore();
@@ -85,38 +87,42 @@ const boardTex = (icons) => canvas(small ? 2048 : 3072, small ? 2048 : 3072, (x,
   const word = (t, y, max, size) => { fit(x, t, max * u, size * u, SLAB); x.lineWidth = u * 0.2; x.strokeText(t, 0, y * u); x.fillText(t, 0, y * u); };
   word('IFRN', -0.75, 4.6, 1.95); x.fillStyle = '#ffd21f'; word('BROTHERS', 0.65, 4.6, 1.1);
   x.restore();
-  // casas
+  // casas: desenho do lado de dentro (onde ficam as casinhas e o peão), texto do lado de fora
   TILES.forEach((t, i) => {
-    const p = spot(i), corner = i % 10 === 0, w = (corner ? DEEP : 1) * u, h = DEEP * u, e = u * 0.018;
-    x.save(); x.translate((p.x + H) * u, (p.z + H) * u); x.rotate((p.side + 1) * Q);
-    const icon = (s, y) => { const im = icons[t.icon]; if (im.width) x.drawImage(im, (-s * u) / 2, (y - s / 2) * u, s * u, s * u); };
+    const p = spot(i), corner = i % 10 === 0, e = u * 0.018, turn = (p.side + 1 + q) % 4; // 0: perto, 1: esquerda, 2: longe, 3: direita
+    const wide = !corner && turn % 2 === 1, w = (corner || wide ? DEEP : 1) * u, h = (corner || !wide ? DEEP : 1) * u;
+    x.save(); x.translate((p.x + H) * u, (p.z + H) * u); x.rotate(-q * Q);
+    const icon = (cx, cy, z) => { const im = icons[t.icon]; if (im.width) x.drawImage(im, (cx - z / 2) * u, (cy - z / 2) * u, z * u, z * u); };
+    const text = (str, cx, cy, max, size, font, fill, line) => { fit(x, str, max * u, size * u, font); if (line) { x.strokeStyle = line; x.lineWidth = u * 0.045; x.strokeText(str, cx * u, cy * u); } x.fillStyle = fill; x.fillText(str, cx * u, cy * u); };
+    const box = () => x.fillRect(-w / 2 + e, -h / 2 + e, w - 2 * e, h - 2 * e);
     if (corner) {
-      const cg = x.createRadialGradient(0, 0, 0, 0, 0, w * 0.75); cg.addColorStop(0, '#fff2b8'); cg.addColorStop(1, '#ffc02e');
-      x.fillStyle = cg; x.fillRect(-w / 2 + e, -h / 2 + e, w - 2 * e, h - 2 * e);
-      x.strokeStyle = '#e0601c'; x.lineWidth = u * 0.02; x.strokeRect(-w / 2 + u * 0.08, -h / 2 + u * 0.08, w - u * 0.16, h - u * 0.16);
-      x.rotate(-Math.PI / 4); icon(0.88, -0.2); x.fillStyle = '#2b170c'; const cn = t.name === 'Rede na Sombra' ? 'REDE' : t.name.toUpperCase(); fit(x, cn, u * 0.98, u * 0.24, SLAB); x.fillText(cn, 0, u * 0.42);
+      const cg = x.createRadialGradient(0, 0, 0, 0, 0, w * 0.75); cg.addColorStop(0, '#fff2b8'); cg.addColorStop(1, '#ffc02e'); x.fillStyle = cg; box();
+      x.strokeStyle = '#e0601c'; x.lineWidth = u * 0.03; x.strokeRect(-w / 2 + u * 0.07, -h / 2 + u * 0.07, w - u * 0.14, h - u * 0.14);
+      icon(0, -0.17, 0.98); text(t.name === 'Rede na Sombra' ? 'REDE' : t.name.toUpperCase(), 0, 0.51, 1.36, 0.34, SLAB, '#23130a');
     } else {
-      // casa inteira na cor do bairro, com um medalhão claro pro desenho
-      const base = t.color || (t.type === 'est' ? '#0f8ea3' : '#d81e6a'), lot = t.type === 'lot';
-      const light = lot && new THREE.Color(base).getHSL({}).l > 0.33 && ['janduis', 'parati', 'centro', 'alto', 'fruta'].includes(t.group), ink = light ? '#22130a' : '#fff6e0';
-      const bg = x.createLinearGradient(0, -h / 2, 0, h / 2); bg.addColorStop(0, mix(base, '#ffffff', 0.1)); bg.addColorStop(1, mix(base, '#000000', 0.1));
-      x.fillStyle = bg; x.fillRect(-w / 2 + e, -h / 2 + e, w - 2 * e, h - 2 * e);
-      x.save(); x.beginPath(); x.rect(-w / 2 + e, -h / 2 + e, w - 2 * e, h - 2 * e); x.clip(); x.strokeStyle = 'rgba(255,255,255,.07)'; x.lineWidth = u * 0.03;
-      for (let k = -8; k < 9; k++) { x.beginPath(); x.moveTo(-w, k * u * 0.17); x.lineTo(0, k * u * 0.17 - w * 0.5); x.lineTo(w, k * u * 0.17); x.stroke(); } x.restore();
-      x.fillStyle = 'rgba(0,0,0,.28)'; x.beginPath(); x.arc(0, -0.215 * u, 0.34 * u, 0, 7); x.fill();
-      x.fillStyle = '#ffffff'; x.beginPath(); x.arc(0, -0.24 * u, 0.33 * u, 0, 7); x.fill(); x.strokeStyle = '#ffd34d'; x.lineWidth = u * 0.03; x.stroke();
-      icon(0.45, -0.24);
-      x.fillStyle = ink;
-      const words = (t.short || t.name).split(' '), lines = words.length > 2 ? [words[0], words.slice(1).join(' ')] : words;
-      lines.forEach((l, k) => { fit(x, l.toUpperCase(), u * 0.9, u * 0.19, SANS); x.fillText(l.toUpperCase(), 0, u * (0.315 + (k - (lines.length - 1) / 2) * 0.155)); });
-      if (t.price || t.amount) {
-        const v = String(t.price || `-${t.amount}`); x.font = `400 ${u * 0.17}px ${SLAB.f}`; const tw = x.measureText(v).width + u * 0.16;
-        x.fillStyle = '#ffe066'; x.beginPath(); x.roundRect(-tw / 2, u * 0.535, tw, u * 0.205, u * 0.05); x.fill(); x.fillStyle = '#24140c'; x.fillText(v, 0, u * 0.645);
+      const base = t.color || (t.type === 'tax' ? '#3c4257' : '#5a2a8c');
+      const light = ['janduis', 'parati', 'centro', 'alto', 'fruta'].includes(t.group), ink = light ? '#1d0f07' : '#ffffff', line = light ? null : 'rgba(20,8,20,.55)';
+      const bg = x.createLinearGradient(0, -h / 2, 0, h / 2); bg.addColorStop(0, mix(base, '#ffffff', 0.1)); bg.addColorStop(1, mix(base, '#000000', 0.08)); x.fillStyle = bg; box();
+      const words = (t.short || t.name).toUpperCase().replace('SÃO', 'S.').split(' '), lines = words.length > 2 ? [words.slice(0, 2).join(' '), words[2]] : words;
+      const d = turn === 2 ? -1 : 1, side = turn === 1 ? 1 : -1, ix = wide ? side * 0.5 : 0, iy = wide ? 0 : -d * 0.45, tx = wide ? -side * 0.29 : 0;
+      x.fillStyle = '#ffffff'; x.beginPath(); x.arc(ix * u, iy * u, 0.285 * u, 0, 7); x.fill(); x.strokeStyle = '#ffd34d'; x.lineWidth = u * 0.03; x.stroke();
+      const ph = icons[t.foto];
+      if (ph) { const m = Math.min(ph.width, ph.height); x.save(); x.beginPath(); x.arc(ix * u, iy * u, 0.27 * u, 0, 7); x.clip(); x.drawImage(ph, (ph.width - m) / 2, (ph.height - m) / 2, m, m, (ix - 0.27) * u, (iy - 0.27) * u, 0.54 * u, 0.54 * u); x.restore(); } else icon(ix, iy, 0.41);
+      if (t.type === 'est') { // etiqueta do monopólio
+        x.fillStyle = '#23130a'; x.beginPath(); x.roundRect((ix - 0.25) * u, (iy + 0.15) * u, 0.5 * u, 0.17 * u, 0.05 * u); x.fill(); text(t.group.toUpperCase(), ix, iy + 0.24, 0.44, 0.16, SANS, '#ffe14d');
+      }
+      const value = t.price || t.amount, ny = wide ? (value ? -0.17 : 0) : d * (value ? 0.13 : 0.3), py = wide ? 0.28 : d * 0.58;
+      // as duas linhas usam o mesmo tamanho de letra
+      const size = Math.min(...lines.map((l) => (fit(x, l, (wide ? 0.86 : 0.86) * u, (wide && lines.length < 2 ? 0.36 : 0.27) * u, SANS) + 1) / u));
+      lines.forEach((l, n) => text(l, tx, ny + (n - (lines.length - 1) / 2) * size * 0.92, 2, size, SANS, ink, line));
+      if (value) {
+        const v = String(t.price || `-${t.amount}`); x.font = `400 ${u * 0.27}px ${SLAB.f}`; const tw = x.measureText(v).width + u * 0.16;
+        x.fillStyle = '#fff1a8'; x.beginPath(); x.roundRect(tx * u - tw / 2, (py - 0.155) * u, tw, u * 0.31, u * 0.06); x.fill(); text(v, tx, py + 0.012, 2, 0.27, SLAB, '#23130a');
       }
     }
     x.restore();
   });
-});
+}
 
 /* ---------- miniaturas dos personagens pra interface ---------- */
 export function tokenThumbs() {
@@ -135,7 +141,7 @@ export function tokenThumbs() {
 /* ---------- cena ---------- */
 export async function createScene(box, onTile) {
   await Promise.all([document.fonts.load('400 40px Slab'), document.fonts.load('700 40px Barlow')]).catch(() => {});
-  const icons = await loadIcons();
+  const icons = await loadIcons(); await loadPhotos(icons);
   const r = new THREE.WebGLRenderer({ antialias: devicePixelRatio < 2, powerPreference: 'high-performance' }); r.toneMapping = THREE.NeutralToneMapping; r.toneMappingExposure = 1;
   r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.shadowMap.autoUpdate = false; box.append(r.domElement);
   r.domElement.setAttribute('aria-label', 'Tabuleiro em 3D'); r.domElement.setAttribute('role', 'img');
@@ -156,12 +162,14 @@ export async function createScene(box, onTile) {
   add(table, new THREE.CylinderGeometry(10.4, 10.4, 0.5, 64), [edge, top, edge], [0, -0.58, 0]); add(table, new THREE.TorusGeometry(10.4, 0.25, 8, 64), edge, [0, -0.58, 0], [Q, 0, 0]);
   add(table, new THREE.CylinderGeometry(1.2, 2.2, 7, 24), edge, [0, -4.4, 0]);
   add(table, new THREE.BoxGeometry(SIZE + 0.36, 0.3, SIZE + 0.36), new THREE.MeshLambertMaterial({ color: '#7a3514' }), [0, -0.17, 0]);
-  const bt = boardTex(icons); bt.anisotropy = Math.min(8, r.capabilities.getMaxAnisotropy());
+  const res = Math.min(small ? 3072 : 4096, r.capabilities.maxTextureSize); let facing = 0, pen;
+  const bt = canvas(res, res, (x) => { pen = x; paintBoard(x, res, icons, 0); }); bt.anisotropy = r.capabilities.getMaxAnisotropy();
+  const face4 = (q) => { q = ((q % 4) + 4) % 4; if (q === facing) return; facing = q; paintBoard(pen, res, icons, q); bt.needsUpdate = true; wake(); };
   const face = add(table, new THREE.PlaneGeometry(SIZE, SIZE), new THREE.MeshLambertMaterial({ map: bt }), [0, 0, 0], [-Q, 0, 0]); face.castShadow = false;
   const brass = new THREE.MeshLambertMaterial({ color: '#ffc533' });
   for (let i = 0; i < 4; i++) { const a = i * Q; add(table, new THREE.BoxGeometry(SIZE + 0.36, 0.05, 0.14), brass, [Math.sin(a) * (H + 0.09), 0, Math.cos(a) * (H + 0.09)], [0, a, 0]); }
   // baralho da fofoca
-  const back = canvas(256, 360, (x) => { x.fillStyle = '#d81e6a'; x.fillRect(0, 0, 256, 360); x.strokeStyle = '#e6c27a'; x.lineWidth = 6; x.strokeRect(16, 16, 224, 328); x.fillStyle = '#f6ead0'; x.beginPath(); x.arc(128, 150, 78, 0, 7); x.fill(); if (icons.fofoca.width) x.drawImage(icons.fofoca, 73, 95, 110, 110); x.textAlign = 'center'; x.font = '400 40px Slab, serif'; x.fillText('FOFOCA', 128, 290); });
+  const back = canvas(256, 360, (x) => { x.fillStyle = '#5a2a8c'; x.fillRect(0, 0, 256, 360); x.strokeStyle = '#e6c27a'; x.lineWidth = 6; x.strokeRect(16, 16, 224, 328); x.fillStyle = '#f6ead0'; x.beginPath(); x.arc(128, 150, 78, 0, 7); x.fill(); if (icons.fofoca.width) x.drawImage(icons.fofoca, 73, 95, 110, 110); x.textAlign = 'center'; x.font = '400 40px Slab, serif'; x.fillText('FOFOCA', 128, 290); });
   const cardM = new THREE.MeshLambertMaterial({ color: '#fff6e0' }), deck = new THREE.Group(); deck.position.set(2.95, 0, -2.95); deck.rotation.y = -0.6; table.add(deck);
   for (let i = 0; i < 7; i++) add(deck, new THREE.BoxGeometry(1.1, 0.035, 1.55), i === 6 ? [cardM, cardM, new THREE.MeshLambertMaterial({ map: back }), cardM, cardM, cardM] : cardM, [rnd(-0.02, 0.02), 0.02 + i * 0.037, rnd(-0.02, 0.02)], [0, rnd(-0.03, 0.03), 0]);
   const lamp = makeLamp(); lamp.position.set(-8.3, -0.33, -2.6); table.add(lamp);
@@ -199,9 +207,11 @@ export async function createScene(box, onTile) {
   let portrait = false, far = 20, az = 0, flat = false;
   const tweens = new Set();
   const tween = (ms, f, ease = (t) => t) => new Promise((res) => { const t = { f, ms, ease, res, t0: performance.now() }; tweens.add(t); });
-  let dirty = 2; const wake = (n = 2) => { dirty = Math.max(dirty, n); };
+  let dirty = 2, sharp = false, last = 0; const wake = (n = 2) => { dirty = Math.max(dirty, n); };
   const inOut = (t) => t * t * (3 - 2 * t);
   let camTween = 0;
+  // girou com o dedo ou o mouse: os textos acompanham o lado novo
+  ctl.addEventListener('end', () => { const q = Math.round(ctl.getAzimuthalAngle() / Q); az = q * Q; face4(q); });
   function fly(target, dist, polar, azimuth, ms = 900) {
     const id = ++camTween, s = new THREE.Spherical().setFromVector3(cam.position.clone().sub(ctl.target)), t0 = ctl.target.clone();
     let da = azimuth - s.theta; da = Math.atan2(Math.sin(da), Math.cos(da)); const from = [s.radius, s.phi, s.theta];
@@ -212,15 +222,15 @@ export async function createScene(box, onTile) {
     }, inOut);
   }
   ctl.addEventListener('start', () => { camTween++; }); ctl.addEventListener('change', () => wake());
-  const overview = (ms = 900) => fly(new THREE.Vector3(0, 0, portrait ? 0.4 : 0.5), far, flat ? 0.02 : portrait ? 0.5 : 0.8, az, ms);
+  const overview = (ms = 900) => fly(new THREE.Vector3(0, 0, portrait ? 0.4 : 0.5).applyAxisAngle(new THREE.Vector3(0, 1, 0), az), far, flat ? 0.02 : portrait ? 0.3 : 0.5, az, ms);
   function resize() {
     const w = box.clientWidth || innerWidth, h = box.clientHeight || innerHeight; r.setSize(w, h); cam.aspect = w / h; portrait = w / h < 0.9;
     cam.fov = portrait ? 46 : 36; cam.updateProjectionMatrix(); wake();
-    const th = Math.tan((cam.fov * Math.PI) / 360); far = Math.max(portrait ? 0 : 7.0 / th, 6.9 / (th * (portrait || w < 761 ? cam.aspect : Math.max(0.45, (w - 580) / h))) + (portrait ? 2.2 : 0)); ctl.maxDistance = far * 1.35; overview(1);
+    const th = Math.tan((cam.fov * Math.PI) / 360); const bar = portrait ? 0 : 124; far = Math.max(portrait ? 0 : (6.75 / th) * (h / Math.max(200, h - bar)), 6.45 / (th * (portrait || w < 761 ? cam.aspect : Math.max(0.45, (w - 600) / h))) + (portrait ? 1.6 : 0)); ctl.maxDistance = far * 1.35; overview(1);
   }
   addEventListener('resize', resize);
   let showing = false;
-  const frameHome = () => { wake(); const w = box.clientWidth, h = box.clientHeight; if (!showing) cam.clearViewOffset(); else if (portrait) cam.setViewOffset(w, h, 0, h * 0.24, w, h); else cam.setViewOffset(w, h, -Math.min(w * 0.16, 230), 0, w, h); };
+  const frameHome = () => { wake(); const w = box.clientWidth, h = box.clientHeight; if (!showing) { if (portrait) cam.clearViewOffset(); else cam.setViewOffset(w, h, 0, -58, w, h); } else if (portrait) cam.setViewOffset(w, h, 0, h * 0.24, w, h); else cam.setViewOffset(w, h, -Math.min(w * 0.16, 230), 0, w, h); };
   addEventListener('resize', frameHome);
 
   /* ---- toque numa casa ---- */
@@ -234,7 +244,7 @@ export async function createScene(box, onTile) {
 
   /* ---- peças ---- */
   const pieces = new Map(), dyn = new THREE.Group(); scene.add(dyn); let now = null, built = '';
-  const SLOT = [[-0.22, -0.23], [-0.22, 0.23], [0.2, -0.23], [0.2, 0.23], [0.6, -0.23], [0.6, 0.23]];
+  const SLOT = [[-0.55, -0.24], [-0.55, 0.24], [-0.1, -0.24], [-0.1, 0.24], [0.35, -0.24], [0.35, 0.24]];
   const heading = (i) => Q - Math.floor(i / 10) * Q;
   function layout(list, currentId) {
     now = currentId; const at = {};
@@ -242,8 +252,8 @@ export async function createScene(box, onTile) {
     for (const p of list) if (!p.out) (at[p.pos] ||= []).push(p);
     for (const pos in at) at[pos].forEach((p, n) => {
       let o = pieces.get(p.id); if (!o) { o = makeToken(p.tok); o.userData.tok = p.tok; scene.add(o); pieces.set(p.id, o); }
-      const solo = at[pos].length === 1, [a, b] = solo ? [0.05, 0] : SLOT[n], q = spot(+pos, a, b);
-      o.position.set(q.x, 0, q.z); o.scale.setScalar(solo ? 0.98 : 0.62); o.rotation.y = heading(+pos);
+      const solo = at[pos].length === 1, [a, b] = solo ? [+pos % 10 ? -0.42 : -0.25, 0] : SLOT[n], q = spot(+pos, a, b);
+      o.position.set(q.x, 0, q.z); o.scale.setScalar(solo ? 0.86 : 0.58); o.rotation.y = heading(+pos);
     });
     halo(pieces.get(now)); shadow();
   }
@@ -253,11 +263,11 @@ export async function createScene(box, onTile) {
   const halo = (o) => { aura.visible = !!o; if (o) { aura.position.set(o.position.x, 0.02, o.position.z); aura.scale.setScalar(o.scale.x); } };
   function hop(id, to, ms = 230) {
     const o = pieces.get(id); if (!o) return Promise.resolve();
-    const a = o.position.clone(), q = spot(to, 0.05), r0 = o.rotation.y; let dr = heading(to) - r0; dr = Math.atan2(Math.sin(dr), Math.cos(dr));
+    const a = o.position.clone(), q = spot(to, to % 10 ? -0.42 : -0.25), r0 = o.rotation.y; let dr = heading(to) - r0; dr = Math.atan2(Math.sin(dr), Math.cos(dr));
     const s0 = o.scale.x;
-    return tween(ms, (t) => { o.position.set(a.x + (q.x - a.x) * t, Math.sin(t * Math.PI) * 0.75, a.z + (q.z - a.z) * t); o.rotation.y = r0 + dr * t; o.scale.setScalar(s0 + (0.98 - s0) * t); halo(o); shadow(); });
+    return tween(ms, (t) => { o.position.set(a.x + (q.x - a.x) * t, Math.sin(t * Math.PI) * 0.75, a.z + (q.z - a.z) * t); o.rotation.y = r0 + dr * t; o.scale.setScalar(s0 + (0.86 - s0) * t); halo(o); shadow(); });
   }
-  const follow = (i) => { if (portrait) { const q = spot(i); fly(new THREE.Vector3(q.x * 0.7, 0, q.z * 0.7), far * 0.52, 0.62, az, 700); } };
+  const follow = (i) => { if (portrait) { const q = spot(i); fly(new THREE.Vector3(q.x * 0.7, 0, q.z * 0.7), far * 0.5, 0.42, az, 700); } };
 
   const dice = [makeDie(), makeDie()]; dice.forEach((d, i) => { d.position.set(i ? 1.1 : -1.1, 0.41, 2.7); scene.add(d); });
   function roll(vals) {
@@ -283,7 +293,7 @@ export async function createScene(box, onTile) {
     dyn.clear();
     for (const k in own) {
       const i = +k, o = own[k], t = TILES[i], rot = -(Math.floor(i / 10) + 1) * Q, put = (g, out, along, y = 0) => { const q = spot(i, out, along); g.position.set(q.x, y, q.z); g.rotation.y = rot; dyn.add(g); return g; };
-      const f = new THREE.Mesh(flagGeo, colorM[tokOf(o.o)]); f.castShadow = true; put(f, 0.78, 0, 0.05);
+      const f = new THREE.Mesh(flagGeo, colorM[tokOf(o.o)]); f.castShadow = true; put(f, 0.9, 0, 0.06);
       if (o.pawn) { const w = new THREE.Group(); add(w, tileGeo, pawnM, [0, 0.008, 0], [-Q, 0, 0]).castShadow = false; put(w, 0, 0); }
       if (o.lv === MAX_LV) put(model(MAX_LV, t), -0.62, 0); else for (let n = 0; n < o.lv; n++) put(model(1, t), -0.62, (n - (o.lv - 1) / 2) * 0.3);
     }
@@ -301,7 +311,7 @@ export async function createScene(box, onTile) {
   /* ---- laço: só desenha quando algo muda ---- */
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let level = 0, prev = 0, run = 0, sum = 0, before = 0, locked = false;
-  function quality(n) { level = n; r.setPixelRatio(Math.min(devicePixelRatio, LEVELS[n].px)); key.castShadow = LEVELS[n].sh; resize(); shadow(); }
+  function quality(n) { level = n; sharp = false; r.setPixelRatio(Math.min(devicePixelRatio, LEVELS[n].px)); key.castShadow = LEVELS[n].sh; resize(); shadow(); }
   // Mede os quadros durante as animações e baixa a resolução se o aparelho não acompanhar.
   function measure(dt) {
     if (locked || dt > 400) return;
@@ -316,7 +326,14 @@ export async function createScene(box, onTile) {
     requestAnimationFrame(tick);
     for (const t of [...tweens]) { const k = reduce ? 1 : Math.min(1, Math.max(0, (time - t.t0) / t.ms)); t.f(t.ease(k)); wake(); if (k === 1) { tweens.delete(t); t.res(); } }
     ctl.update();
-    if (dirty <= 0) { prev = 0; return; }
+    if (dirty <= 0) {
+      prev = 0;
+      // Parou de mexer: desenha um único quadro em resolução máxima. Nítido e sem custo contínuo.
+      if (!sharp && time - last > 90) { sharp = true; r.setPixelRatio(Math.min(2, Math.max(1.5, devicePixelRatio))); r.render(scene, cam); }
+      return;
+    }
+    if (sharp) { sharp = false; r.setPixelRatio(Math.min(devicePixelRatio, LEVELS[level].px)); }
+    last = time;
     dirty--; if (prev) measure(time - prev); prev = time;
     if (level && r.shadowMap.needsUpdate && tweens.size && (skip = !skip)) r.shadowMap.needsUpdate = false;
     r.render(scene, cam);
@@ -325,8 +342,8 @@ export async function createScene(box, onTile) {
   shadow(); requestAnimationFrame(tick);
   return {
     software, layout, hop, follow, roll, restDice, sync, pop, mark, overview,
-    demo(on) { showing = on; frameHome(); ctl.enabled = !on; if (on) { layout([0, 5, 13, 21, 27, 35].map((pos, tok) => ({ id: `d${tok}`, tok, pos })), null); sync({ 1: { o: 0, lv: 2 }, 3: { o: 0, lv: 2 }, 13: { o: 2, lv: 3 }, 14: { o: 2, lv: 3 }, 15: { o: 2, lv: 4 }, 37: { o: 4, lv: 4 }, 39: { o: 4, lv: 3 }, 24: { o: 3, lv: 1 }, 25: { o: 3, lv: 1 }, 26: { o: 3, lv: 1 } }, (o) => o); mark([]); } else { az = 0; flat = false; } },
-    turn() { az += Q; flat = false; overview(); },
+    demo(on) { showing = on; frameHome(); ctl.enabled = !on; if (on) { layout([0, 5, 13, 21, 27, 35].map((pos, tok) => ({ id: `d${tok}`, tok, pos })), null); sync({ 1: { o: 0, lv: 2 }, 3: { o: 0, lv: 2 }, 13: { o: 2, lv: 3 }, 14: { o: 2, lv: 3 }, 15: { o: 2, lv: 4 }, 37: { o: 4, lv: 4 }, 39: { o: 4, lv: 3 }, 24: { o: 3, lv: 1 }, 25: { o: 3, lv: 1 }, 26: { o: 3, lv: 1 } }, (o) => o); mark([]); } else { az = 0; flat = false; face4(0); } },
+    turn() { az += Q; flat = false; face4(Math.round(az / Q)); overview(); },
     flat() { flat = !flat; overview(); },
   };
 }
