@@ -57,6 +57,10 @@ Tudo fica em `js/data.js`: bairros, cores e preços (`BAIRROS`), ordem das casas
 | `js/vendor/three.js` | Three.js (licença MIT) |
 | `database.rules.json` | Regras de acesso do banco |
 
+## Desempenho
+
+O jogo só desenha quando algo se mexe e baixa a resolução e as sombras sozinho em aparelho mais fraco. Se travar no PC, confira se a aceleração de hardware do navegador está ligada.
+
 ## Limite conhecido
 
 Os dados são sorteados no navegador de quem joga e o banco não confere as regras. Entre amigos funciona bem. Pra abrir ao público, as jogadas precisam passar por um servidor.

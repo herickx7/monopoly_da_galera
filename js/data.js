@@ -10,21 +10,21 @@ export const MAX_LV = 4;
 export const RENT_X = [1, 5, 12, 20, 28]; // aluguel com 0, 1, 2, 3 casas e sobrado
 
 export const TOKENS = ['Jumento', 'Mototáxi', 'Jangada', 'Sanfona', 'Chapéu de couro', 'Mandacaru'];
-export const COLORS = ['#d63a35', '#2a7fd0', '#26a269', '#eda91c', '#8e4fd1', '#ec6fa8'];
+export const COLORS = ['#f5302c', '#1583f5', '#12b85e', '#ffb300', '#9a3df0', '#ff5ca8'];
 export const LEVELS = ['Terreno', '1 casa', '2 casas', '3 casas', 'Sobrado'];
 
 // Do mais barato pro mais caro. Pra mudar a ordem de riqueza, troque os preços aqui.
 export const BAIRROS = {
-  centro: { name: 'Centro', price: 60, color: '#8f979e', tag: 'Um poste, um banco e muita história.' },
-  alto: { name: 'Alto São Francisco', price: 90, color: '#c98a5b', tag: 'Subida é treino grátis de perna.' },
-  janduis: { name: 'Janduís', price: 120, color: '#e6c22f', tag: 'Aqui até o cacto pede sombra.' },
-  parati: { name: 'Parati', price: 150, color: '#4db4e0', tag: 'O barquinho tá pago. A casa, não.' },
-  boi: { name: 'Boichoco', price: 180, color: '#81492a', tag: 'O boi é quem manda na rua.' },
-  buraco: { name: "Buraco D'Água", price: 210, color: '#2453a8', tag: 'Terreno com piscina natural no asfalto.' },
-  fruta: { name: 'Frutilândia', price: 250, color: '#ee8322', tag: 'Cheiro de manga e dinheiro.' },
-  cohab: { name: 'Cohab', price: 290, color: '#cf3a34', tag: 'Casa igual, vizinho diferente.' },
-  dom: { name: 'Dom Eliseu', price: 340, color: '#7a45b3', tag: 'Portão eletrônico e carro na garagem.' },
-  green: { name: 'Green Valley', price: 420, color: '#0c8a5c', tag: 'Se perguntou o preço, não é pra você.' },
+  centro: { name: 'Centro', price: 60, color: '#93a4b3', tag: 'Um poste, um banco e muita história.' },
+  alto: { name: 'Alto São Francisco', price: 90, color: '#f39a5f', tag: 'Subida é treino grátis de perna.' },
+  janduis: { name: 'Janduís', price: 120, color: '#ffd51f', tag: 'Aqui até o cacto pede sombra.' },
+  parati: { name: 'Parati', price: 150, color: '#27bdf5', tag: 'O barquinho tá pago. A casa, não.' },
+  boi: { name: 'Boichoco', price: 180, color: '#a4511f', tag: 'O boi é quem manda na rua.' },
+  buraco: { name: "Buraco D'Água", price: 210, color: '#1f56e0', tag: 'Terreno com piscina natural no asfalto.' },
+  fruta: { name: 'Frutilândia', price: 250, color: '#ff7a0f', tag: 'Cheiro de manga e dinheiro.' },
+  cohab: { name: 'Cohab', price: 290, color: '#f0302f', tag: 'Casa igual, vizinho diferente.' },
+  dom: { name: 'Dom Eliseu', price: 340, color: '#9438e0', tag: 'Portão eletrônico e carro na garagem.' },
+  green: { name: 'Green Valley', price: 420, color: '#07b368', tag: 'Se perguntou o preço, não é pra você.' },
 };
 const est = (name, icon, tag) => ({ type: 'est', name, short: name, price: 170, icon, tag });
 const card = () => ({ type: 'card', name: 'Fofoca', icon: 'fofoca', tag: 'Ouviu na calçada? Agora aguente.' });

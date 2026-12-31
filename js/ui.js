@@ -174,7 +174,7 @@ function drawTiles() {
 const away = (p) => !net.local && !p.out && !online[p.id];
 function drawPlayers() {
   const boss = !net.local && (S.host === net.uid || !online[S.host]);
-  $('.plist').innerHTML = S.players.map((p) => `<div class="player ${S.phase === 'play' && p === current(S) ? 'now' : ''} ${p.out ? 'out' : ''}" data-p="${p.id}">${chip(p)}<span class="grow"><span class="name">${esc(p.name)}${p.id === net.uid ? ' (tu)' : ''}</span><span class="dots">${p.out ? 'quebrou' : away(p) ? 'offline' : ownedBy(S, p.id).map((i) => `<i style="${swatch(TILES[i]) || '--c:#d8b36a'}"></i>`).join('')}</span></span>
+  $('.plist').innerHTML = S.players.map((p) => `<div class="player ${S.phase === 'play' && p === current(S) ? 'now' : ''} ${p.out ? 'out' : ''}" data-p="${p.id}">${chip(p)}<span class="grow"><span class="name">${esc(p.name)}${p.id === net.uid ? ' (tu)' : ''}</span><span class="dots">${p.out ? 'quebrou' : away(p) ? 'offline' : ownedBy(S, p.id).map((i) => `<i style="${swatch(TILES[i]) || '--c:#0f8ea3'}"></i>`).join('')}</span></span>
   ${away(p) && boss && S.phase === 'play' ? `<button class="link" data-a="kick" data-id="${p.id}">Tirar</button>` : ''}<span class="money">${shown[p.id]?.cash ?? p.cash}</span></div>`).join('');
 }
 const say = (t) => `<p class="say">${t}</p>`;
@@ -277,7 +277,7 @@ function rules() {
   <li>Quem não consegue pagar quebra. O último de pé vence, ou o mais rico se a partida tiver limite de rodadas.</li></ul>${close}`);
 }
 const confirmBox = (text, a, label) => open(`<h2>${text}</h2><div class="row">${btn(a, label, 'bad')}<button class="btn alt" data-a="close">Voltar</button></div>`);
-let tt; function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 3200); }
+let tt; function toast(m, ms = 3200) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), ms); }
 
 /* ---------- cliques ---------- */
 async function send(a, as = me()) {
@@ -332,4 +332,5 @@ try {
   thumbs = tokenThumbs();
   view = await createScene($('#stage'), tapTile);
   $('#load').remove(); home();
+  if (view.software) toast('Teu navegador tá sem placa de vídeo. Ative a aceleração de hardware nas configurações dele.', 9000);
 } catch (e) { console.error(e); $('#load p').textContent = 'Não consegui abrir o 3D. Ative a aceleração de hardware do navegador ou tente em outro aparelho.'; }
