@@ -223,10 +223,22 @@ export async function createScene(box, onTile) {
   }
   ctl.addEventListener('start', () => { camTween++; }); ctl.addEventListener('change', () => wake());
   const overview = (ms = 900) => fly(new THREE.Vector3(0, 0, portrait ? 0.4 : 0.5).applyAxisAngle(new THREE.Vector3(0, 1, 0), az), far, flat ? 0.02 : portrait ? 0.3 : 0.5, az, ms);
+  /* ---- ver de perto: câmera inclinada e próxima, que segue a jogada. Arrastar desliza, não gira. ---- */
+  let close = false; const focus = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+  const near = () => { const th = Math.tan((cam.fov * Math.PI) / 360); return portrait ? 2.5 / (th * cam.aspect) : 3.7 / th; };
+  function look(x, z, ms = 700, k = 1) { focus.set(x, 0, z).clampLength(0, 7).multiplyScalar(0.9); return fly(focus.clone(), near() * k, 0.82, az, ms); }
+  const lookAt = (i, ms) => { const q = spot(i, -0.3); return look(q.x, q.z, ms); };
+  function setClose(on) {
+    close = on; ctl.enableRotate = !on; ctl.enablePan = on; ctl.screenSpacePanning = false;
+    ctl.mouseButtons.LEFT = on ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE; ctl.touches.ONE = on ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE; ctl.touches.TWO = on ? THREE.TOUCH.DOLLY_PAN : THREE.TOUCH.DOLLY_ROTATE;
+  }
+  // não deixa deslizar pra fora do tabuleiro
+  const fence = new THREE.Vector3();
+  const keepIn = () => { const t = ctl.target; fence.set(Math.min(H, Math.max(-H, t.x)), 0, Math.min(H, Math.max(-H, t.z))).sub(t); if (fence.lengthSq() > 1e-6) { t.add(fence); cam.position.add(fence); wake(); } };
   function resize() {
     const w = box.clientWidth || innerWidth, h = box.clientHeight || innerHeight; r.setSize(w, h); cam.aspect = w / h; portrait = w / h < 0.9;
     cam.fov = portrait ? 46 : 36; cam.updateProjectionMatrix(); wake();
-    const th = Math.tan((cam.fov * Math.PI) / 360); const bar = portrait ? 0 : 124; far = Math.max(portrait ? 0 : (6.75 / th) * (h / Math.max(200, h - bar)), 6.45 / (th * (portrait || w < 761 ? cam.aspect : Math.max(0.45, (w - 600) / h))) + (portrait ? 1.6 : 0)); ctl.maxDistance = far * 1.35; overview(1);
+    const th = Math.tan((cam.fov * Math.PI) / 360); const bar = portrait ? 0 : 124; far = Math.max(portrait ? 0 : (6.75 / th) * (h / Math.max(200, h - bar)), 6.45 / (th * (portrait || w < 761 ? cam.aspect : Math.max(0.45, (w - 600) / h))) + (portrait ? 1.6 : 0)); ctl.maxDistance = far * 1.35; if (close) look(focus.x / 0.9, focus.z / 0.9, 1); else overview(1);
   }
   addEventListener('resize', resize);
   let showing = false;
@@ -239,7 +251,7 @@ export async function createScene(box, onTile) {
   r.domElement.addEventListener('pointerup', (e) => {
     if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 7) return;
     const b = r.domElement.getBoundingClientRect(); ray.setFromCamera(new THREE.Vector2(((e.clientX - b.left) / b.width) * 2 - 1, -((e.clientY - b.top) / b.height) * 2 + 1), cam);
-    if (ray.ray.intersectPlane(plane, hit)) { const i = tileAt(hit.x, hit.z); if (i >= 0) onTile(i); }
+    if (ray.ray.intersectPlane(plane, hit)) onTile(tileAt(hit.x, hit.z), hit.x, hit.z, Math.max(Math.abs(hit.x), Math.abs(hit.z)) <= H);
   });
 
   /* ---- peças ---- */
@@ -267,11 +279,12 @@ export async function createScene(box, onTile) {
     const s0 = o.scale.x;
     return tween(ms, (t) => { o.position.set(a.x + (q.x - a.x) * t, Math.sin(t * Math.PI) * 0.75, a.z + (q.z - a.z) * t); o.rotation.y = r0 + dr * t; o.scale.setScalar(s0 + (0.86 - s0) * t); halo(o); shadow(); });
   }
-  const follow = (i) => { if (portrait) { const q = spot(i); fly(new THREE.Vector3(q.x * 0.7, 0, q.z * 0.7), far * 0.5, 0.42, az, 700); } };
+  const follow = (i) => { if (close) lookAt(i, 900); else if (portrait) { const q = spot(i); fly(new THREE.Vector3(q.x * 0.7, 0, q.z * 0.7), far * 0.5, 0.42, az, 700); } };
 
   const dice = [makeDie(), makeDie()]; dice.forEach((d, i) => { d.position.set(i ? 1.1 : -1.1, 0.41, 2.7); scene.add(d); });
   function roll(vals) {
-    const X = new THREE.Vector3(0, 1, 0);
+    const X = UP;
+    if (close) { const c = new THREE.Vector3(0, 0, 2.4).applyAxisAngle(UP, az); look(c.x, c.z, 550, 1.1); } else if (portrait) overview(500);
     return Promise.all(dice.map((d, i) => {
       const end = new THREE.Vector3((i ? 1 : -1) * rnd(0.8, 1.5), 0.41, rnd(2.3, 3.1)), start = new THREE.Vector3(end.x + rnd(3, 5), 0, end.z + rnd(4, 6)).applyAxisAngle(X, az); end.applyAxisAngle(X, az);
       const qf = new THREE.Quaternion().setFromAxisAngle(X, az + rnd(-0.7, 0.7)).multiply(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(...NORMAL[vals[i]]), X));
@@ -325,7 +338,7 @@ export async function createScene(box, onTile) {
   function tick(time) {
     requestAnimationFrame(tick);
     for (const t of [...tweens]) { const k = reduce ? 1 : Math.min(1, Math.max(0, (time - t.t0) / t.ms)); t.f(t.ease(k)); wake(); if (k === 1) { tweens.delete(t); t.res(); } }
-    ctl.update();
+    ctl.update(); if (close && !tweens.size) keepIn();
     if (dirty <= 0) {
       prev = 0;
       // Parou de mexer: desenha um único quadro em resolução máxima. Nítido e sem custo contínuo.
@@ -342,8 +355,13 @@ export async function createScene(box, onTile) {
   shadow(); requestAnimationFrame(tick);
   return {
     software, layout, hop, follow, roll, restDice, sync, pop, mark, overview,
-    demo(on) { showing = on; frameHome(); ctl.enabled = !on; if (on) { layout([0, 5, 13, 21, 27, 35].map((pos, tok) => ({ id: `d${tok}`, tok, pos })), null); sync({ 1: { o: 0, lv: 2 }, 3: { o: 0, lv: 2 }, 13: { o: 2, lv: 3 }, 14: { o: 2, lv: 3 }, 15: { o: 2, lv: 4 }, 37: { o: 4, lv: 4 }, 39: { o: 4, lv: 3 }, 24: { o: 3, lv: 1 }, 25: { o: 3, lv: 1 }, 26: { o: 3, lv: 1 } }, (o) => o); mark([]); } else { az = 0; flat = false; face4(0); } },
-    turn() { az += Q; flat = false; face4(Math.round(az / Q)); overview(); },
-    flat() { flat = !flat; overview(); },
+    demo(on) { if (close) setClose(false); showing = on; frameHome(); ctl.enabled = !on; if (on) { layout([0, 5, 13, 21, 27, 35].map((pos, tok) => ({ id: `d${tok}`, tok, pos })), null); sync({ 1: { o: 0, lv: 2 }, 3: { o: 0, lv: 2 }, 13: { o: 2, lv: 3 }, 14: { o: 2, lv: 3 }, 15: { o: 2, lv: 4 }, 37: { o: 4, lv: 4 }, 39: { o: 4, lv: 3 }, 24: { o: 3, lv: 1 }, 25: { o: 3, lv: 1 }, 26: { o: 3, lv: 1 } }, (o) => o); mark([]); } else { az = 0; flat = false; face4(0); } },
+    turn() { az += Q; flat = false; face4(Math.round(az / Q)); if (close) look(ctl.target.x / 0.9, ctl.target.z / 0.9); else overview(); },
+    flat() { flat = close ? true : !flat; if (close) setClose(false); overview(); },
+    get close() { return close; },
+    zoomAt(x, z) { setClose(true); flat = false; look(x, z); },
+    zoomTile(i) { setClose(true); flat = false; lookAt(i); },
+    away() { if (close) setClose(false); overview(); },
+    rest(i) { if (close) lookAt(i); else overview(); },
   };
 }

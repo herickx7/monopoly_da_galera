@@ -13,6 +13,7 @@ const chip = (p) => `<img class="chip" src="${thumbs[p.tok]}" alt="${TOKENS[p.to
 const pic = (t) => (t.foto ? `<img class="foto" src="${esc(t.foto)}" alt="">` : ICONS[t.icon]);
 const soundText = () => `${muted ? '🔇' : '🔊'}<span class="lbl"> ${muted ? 'Som desligado' : 'Som ligado'}</span>`;
 const drawSound = () => document.querySelectorAll('[data-a=mute]').forEach((b) => { b.innerHTML = soundText(); b.setAttribute('aria-label', muted ? 'Ligar o som' : 'Desligar o som'); });
+const drawZoom = () => { const b = $('[data-a=zoom]'); if (b) { b.innerHTML = `🔍<span class="lbl"> ${view.close ? 'Afastar' : 'Ver de perto'}</span>`; b.setAttribute('aria-label', view.close ? 'Afastar a câmera' : 'Ver de perto'); b.classList.toggle('on', view.close); } };
 const swatch = (t) => (t.color ? `--c:${t.color}` : '');
 
 let net = null, S = null, queue = [], busy = false, online = {}, linked = true, boardReady = false, view = null, thumbs = [];
@@ -125,7 +126,7 @@ async function animate(s, before) {
       if (s.ev[i + 1]?.t !== 'cash') await wait(650);
     }
     if (e.t === 'buy' || e.t === 'build') { drawTiles(); sfx.up(); await until(view.pop(e.i), 900); }
-    if (e.t === 'turn') { pieces(e.p); view.overview(); if (net.local || e.p === net.uid) sfx.turn(); }
+    if (e.t === 'turn') { pieces(e.p); view.rest(shown[e.p].pos); if (net.local || e.p === net.uid) sfx.turn(); }
     if (e.t === 'win') { sfx.win(); view.overview(); confetti(); }
   }
 }
@@ -167,7 +168,7 @@ const myTurn = () => S.phase === 'play' && current(S).id === actor();
 function buildTable() {
   view.demo(false);
   app.innerHTML = `<div class="left"><div class="title panel"><h2>IFRN <span>Brothers</span></h2><p class="note" id="info"></p></div><div class="plist panel"></div><div class="log panel"></div></div>
-  <div class="tools"><button data-a="flat">Cima</button><button data-a="turn">Girar</button><button data-a="mute"></button><button data-a="rules" aria-label="Como se joga">?</button><button data-a="askquit" aria-label="Sair da partida">✕</button></div>
+  <div class="tools"><button data-a="zoom"></button><button data-a="flat">Cima</button><button data-a="turn">Girar</button><button data-a="mute"></button><button data-a="rules" class="help" aria-label="Como se joga">?</button><button data-a="askquit" aria-label="Sair da partida">✕</button></div>
   <div class="dock panel" id="acts"></div>`;
   boardReady = true; view.restDice(S.dice); view.overview();
 }
@@ -243,7 +244,7 @@ function render() {
   if (!boardReady) { snap(); buildTable(); }
   drawTiles(); if (!busy) snap(); pieces(S.phase === 'play' ? current(S).id : null); drawPlayers(); drawActs();
   $('#info').textContent = `Rodada ${Math.min(S.round, S.max || Infinity)}${S.max ? ` de ${S.max}` : ''}${net.local ? '' : ` · sala ${net.code}`}`;
-  drawSound();
+  drawSound(); drawZoom();
   $('.log').innerHTML = S.log.slice().reverse().map((l) => `<p>${esc(l)}</p>`).join('');
   if (managing && (!myTurn() || S.phase !== 'play')) { managing = false; dlg.close(); }
   if (managing && !busy) mine();
@@ -312,7 +313,8 @@ function rules() {
   <li>Cada bairro tem uma cor e 2 ou 3 casas no tabuleiro. Comprou todas? O aluguel dobra e dá pra construir até 3 casas e um sobrado em cada uma, sempre por igual.</li>
   <li>Estabelecimentos formam dois monopólios: <b>Bambam + Vaneide</b> (rosa) e <b>Josivan Solar + Educandário + Chafariz</b> (turquesa). Eles cobram pelos dados, e com o grupo completo o aluguel dispara.</li>
   <li>Tu tem 90 segundos pra jogar os dados e mais 90 pra agir. Acabou o tempo, a vez passa. Se estiver devendo, o jogo vende e penhora por ti.</li>
-  <li>No teclado, espaço joga os dados e passa a rodada, e M liga ou desliga o som.</li>
+  <li>Toque no tabuleiro pra ver de perto: a câmera acompanha a jogada, arrastar desliza, e tocar numa casa abre os detalhes. Pra afastar, toque no centro ou na mesa.</li>
+  <li>No teclado, Z aproxima e afasta, espaço joga os dados e passa a rodada, e M liga ou desliga o som.</li>
   <li>Dados iguais dão direito a jogar de novo, até duas vezes seguidas.</li>
   <li>No Atoleiro, tire 7 ou mais ou pague ${MUD_FEE}. Na terceira tentativa tu sai de qualquer jeito.</li>
   <li>O Mototáxi leva pra qualquer casa por ${RIDE_FEE}.</li>
@@ -342,7 +344,7 @@ const wrap = {
   },
   add: () => { const n = [2, 3, 4, 5, 6].find((i) => !byId(S, `L${i}`)); send({ t: 'join', name: `Jogador ${n}` }, `L${n}`); },
   tok: (el) => send({ t: 'tok', i: +el.dataset.i }), kick: (el) => send({ t: 'kick', id: el.dataset.id }),
-  tile: (el) => { managing = false; deed(+el.dataset.i); }, mine, turn: () => view.turn(), flat: () => view.flat(), goride: () => send({ t: 'ride', i: +$('#ride').value }),
+  tile: (el) => { managing = false; deed(+el.dataset.i); }, mine, turn: () => view.turn(), flat: () => { view.flat(); drawZoom(); }, zoom: () => { if (view.close) view.away(); else view.zoomTile(shown[current(S).id].pos); drawZoom(); }, goride: () => send({ t: 'ride', i: +$('#ride').value }),
   trade: () => tradeForm(), result,
   offer: () => {
     const ids = (k) => [...dlg.querySelectorAll(`[data-${k}]:checked`)].map((e) => +e.dataset[k]), n = (q) => Math.max(0, Math.floor(+$(q).value || 0));
@@ -369,6 +371,7 @@ document.addEventListener('change', (e) => {
 document.addEventListener('keydown', (e) => {
   if (!S || !boardReady || dlg.open || e.ctrlKey || e.metaKey || e.altKey || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
   if (e.key.toLowerCase() === 'm' && !e.repeat) return wrap.mute();
+  if ((e.key.toLowerCase() === 'z' || (e.key === 'Escape' && view.close)) && !e.repeat) return wrap.zoom();
   if (e.code !== 'Space' || (e.target.tagName === 'BUTTON' && e.target.matches(':focus-visible'))) return;
   e.preventDefault(); document.activeElement?.blur();
   if (!e.repeat && !busy && linked && myTurn() && ['roll', 'end'].includes(S.step)) send({ t: S.step });
@@ -376,9 +379,12 @@ document.addEventListener('keydown', (e) => {
 document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && ['name', 'code'].includes(e.target.id)) $('.menu .btn').click(); });
 dlg.addEventListener('close', () => { if (S && boardReady && !busy) drawTiles(); });
 dlg.addEventListener('cancel', (e) => { managing = false; if (dlg.dataset.k?.startsWith('t')) e.preventDefault(); });
-function tapTile(i) {
+// Primeiro toque aproxima; de perto, tocar numa casa abre os detalhes e tocar no miolo ou na mesa afasta.
+function tapTile(i, x, z, inside) {
   if (!S || S.phase === 'lobby' || !boardReady || dlg.open) return;
-  if (S.step === 'ride' && !busy && myTurn() && i !== current(S).pos && current(S).cash >= RIDE_FEE) send({ t: 'ride', i }); else deed(i);
+  if (i >= 0 && S.step === 'ride' && !busy && myTurn() && i !== current(S).pos && current(S).cash >= RIDE_FEE) return void send({ t: 'ride', i });
+  if (!view.close) { if (inside) view.zoomAt(x, z); } else if (i >= 0) deed(i); else view.away();
+  drawZoom();
 }
 try {
   thumbs = tokenThumbs();
