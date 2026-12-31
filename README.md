@@ -1,6 +1,6 @@
-# Patrão do Vale
+# IFRN Brothers
 
-Jogo de tabuleiro online, de 2 a 6 jogadores, com os bairros de Assú. HTML, CSS e JavaScript puros, sem build, com Firebase Realtime Database.
+Jogo de tabuleiro 3D online, de 2 a 6 jogadores, com os bairros de Assú. HTML, CSS e JavaScript puros, sem build, com Three.js (já incluso) e Firebase Realtime Database.
 
 ## 1. Firebase (uma vez só)
 
@@ -18,11 +18,13 @@ Dentro da pasta do projeto:
 ```bash
 git init
 git add .
-git commit -m "Patrão do Vale"
+git commit -m "IFRN Brothers"
 git branch -M main
-git remote add origin https://github.com/SEU_USUARIO/patrao-do-vale.git
+git remote add origin https://github.com/SEU_USUARIO/ifrn-brothers.git
 git push -u origin main
 ```
+
+Já tinha subido a versão antiga? Apague os arquivos do repositório, copie os desta pasta pro lugar e faça commit e push.
 
 ## 3. Vercel
 
@@ -38,7 +40,7 @@ npx serve
 
 ## Personalizar
 
-Tudo fica em `js/data.js`: nomes, frases, preços, cartas de fofoca (`CARDS`) e ícones (`ICONS`). Mantenha 24 casas e dois bairros por grupo.
+Tudo fica em `js/data.js`: bairros, cores e preços (`BAIRROS`), ordem das casas (`LAYOUT`), cartas de fofoca (`CARDS`) e ícones (`ICONS`). Mantenha 40 casas, com um canto a cada 10.
 
 `npm test` põe robôs pra jogar 1.300 partidas e confere as regras.
 
@@ -49,7 +51,10 @@ Tudo fica em `js/data.js`: nomes, frases, preços, cartas de fofoca (`CARDS`) e 
 | `js/data.js` | Casas, cartas, preços e ícones |
 | `js/engine.js` | Regras do jogo |
 | `js/net.js` | Salas online e modo local |
-| `js/ui.js` | Telas, animações e som |
+| `js/scene.js` | Mesa, tabuleiro, câmera e animações em 3D |
+| `js/models.js` | Personagens, casas, dados e objetos em 3D |
+| `js/ui.js` | Telas, botões e som |
+| `js/vendor/three.js` | Three.js (licença MIT) |
 | `database.rules.json` | Regras de acesso do banco |
 
 ## Limite conhecido

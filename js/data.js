@@ -1,48 +1,51 @@
-// Tudo que dá pra personalizar sem mexer nas regras: casas, preços, cartas e ícones.
-export const GAME = 'Patrão do Vale';
-export const START_CASH = 1200;
-export const LAP_BONUS = 150;
-export const MUD = 6;
+// Tudo que dá pra personalizar sem mexer nas regras: bairros, preços, cartas e ícones.
+export const GAME = 'IFRN Brothers';
+export const START_CASH = 1800;
+export const LAP_BONUS = 180;
+export const MUD = 10;
 export const MUD_FEE = 50;
 export const RIDE_FEE = 30;
+export const EST_FACTOR = 5;
+export const MAX_LV = 4;
+export const RENT_X = [1, 5, 12, 20, 28]; // aluguel com 0, 1, 2, 3 casas e sobrado
 
-export const TOKENS = ['🛵', '🐐', '🌵', '🥥', '🎸', '🛶'];
-export const COLORS = ['#e4423f', '#2b8fd6', '#2fa866', '#f2b01e', '#a35be0', '#f57fb0'];
-export const LEVELS = ['Terreno', 'Puxadinho', 'Laje', 'Sobrado'];
+export const TOKENS = ['Jumento', 'Mototáxi', 'Jangada', 'Sanfona', 'Chapéu de couro', 'Mandacaru'];
+export const COLORS = ['#d63a35', '#2a7fd0', '#26a269', '#eda91c', '#8e4fd1', '#ec6fa8'];
+export const LEVELS = ['Terreno', '1 casa', '2 casas', '3 casas', 'Sobrado'];
 
-const lot = (name, price, group, icon, tag) => ({
-  type: 'lot', name, price, group, icon, tag,
-  rent: Math.round(price * 0.13), up: Math.round(price * 0.06) * 10,
-});
-const est = (name, icon, tag) => ({ type: 'est', name, price: 150, icon, tag });
+// Do mais barato pro mais caro. Pra mudar a ordem de riqueza, troque os preços aqui.
+export const BAIRROS = {
+  centro: { name: 'Centro', price: 60, color: '#8f979e', tag: 'Um poste, um banco e muita história.' },
+  alto: { name: 'Alto São Francisco', price: 90, color: '#c98a5b', tag: 'Subida é treino grátis de perna.' },
+  janduis: { name: 'Janduís', price: 120, color: '#e6c22f', tag: 'Aqui até o cacto pede sombra.' },
+  parati: { name: 'Parati', price: 150, color: '#4db4e0', tag: 'O barquinho tá pago. A casa, não.' },
+  boi: { name: 'Boichoco', price: 180, color: '#81492a', tag: 'O boi é quem manda na rua.' },
+  buraco: { name: "Buraco D'Água", price: 210, color: '#2453a8', tag: 'Terreno com piscina natural no asfalto.' },
+  fruta: { name: 'Frutilândia', price: 250, color: '#ee8322', tag: 'Cheiro de manga e dinheiro.' },
+  cohab: { name: 'Cohab', price: 290, color: '#cf3a34', tag: 'Casa igual, vizinho diferente.' },
+  dom: { name: 'Dom Eliseu', price: 340, color: '#7a45b3', tag: 'Portão eletrônico e carro na garagem.' },
+  green: { name: 'Green Valley', price: 420, color: '#0c8a5c', tag: 'Se perguntou o preço, não é pra você.' },
+};
+const est = (name, icon, tag) => ({ type: 'est', name, short: name, price: 170, icon, tag });
+const card = () => ({ type: 'card', name: 'Fofoca', icon: 'fofoca', tag: 'Ouviu na calçada? Agora aguente.' });
 
-// 24 casas, no sentido horário a partir do canto superior esquerdo.
-export const TILES = [
+// 40 casas em sentido horário: um canto e nove casas, quatro vezes. Texto = bairro.
+const LAYOUT = [
   { type: 'start', name: 'Feira', icon: 'feira', tag: `Passou por aqui, ganhou ${LAP_BONUS}.` },
-  lot('Centro', 60, 0, 'centro', 'Um poste, um banco e muita história.'),
-  { type: 'card', name: 'Fofoca', icon: 'fofoca', tag: 'Ouviu na calçada? Agora aguente.' },
-  lot('Alto São Francisco', 80, 0, 'alto', 'Subida é treino grátis de perna.'),
-  est('Bambam', 'calcinhaRosa', 'Varal sempre animado.'),
-  lot('Janduís', 110, 1, 'janduis', 'Aqui até o cacto pede sombra.'),
+  'centro', est('Bambam', 'calcinhaRosa', 'Varal sempre animado.'), 'centro', 'alto', 'alto', card(), 'alto', 'janduis', 'janduis',
   { type: 'mud', name: 'Atoleiro', icon: 'atoleiro', tag: 'Choveu, atolou. Boa sorte.' },
-  lot('Parati', 130, 1, 'parati', 'O barquinho tá pago. A casa, não.'),
-  est('Chafariz', 'chafariz', 'Água pra todo mundo. De graça, nunca.'),
-  lot('Boichoco', 160, 2, 'boi', 'O boi é quem manda na rua.'),
-  { type: 'card', name: 'Fofoca', icon: 'fofoca', tag: 'Ouviu na calçada? Agora aguente.' },
-  lot("Buraco D'Água", 190, 2, 'buraco', 'Terreno com piscina natural no asfalto.'),
+  'janduis', est('Chafariz', 'chafariz', 'Água pra todo mundo. De graça, nunca.'), 'parati', 'parati', 'parati', 'boi', card(), 'boi', 'boi',
   { type: 'rest', name: 'Rede na Sombra', icon: 'rede', tag: 'Descansou, ganhou 60.' },
-  lot('Frutilândia', 230, 3, 'fruta', 'Cheiro de manga e dinheiro.'),
-  est('Educandário', 'escola', 'Quem estuda cobra aluguel.'),
-  lot('Cohab', 260, 3, 'cohab', 'Casa igual, vizinho diferente.'),
-  { type: 'party', name: 'Festa', icon: 'festa', tag: 'Cada jogador te paga 25 de ingresso.' },
-  est('Vaneide', 'calcinhaRoxa', 'Renda fina, aluguel grosso.'),
+  'buraco', 'buraco', est('Educandário', 'escola', 'Quem estuda cobra aluguel.'), 'fruta', 'fruta', 'fruta', 'cohab', est('Vaneide', 'calcinhaRoxa', 'Renda fina, aluguel grosso.'), 'cohab',
   { type: 'ride', name: 'Mototáxi', icon: 'moto', tag: `Pague ${RIDE_FEE} e desça onde quiser.` },
-  lot('Dom Eliseu', 320, 4, 'dom', 'Portão eletrônico e carro na garagem.'),
-  { type: 'card', name: 'Fofoca', icon: 'fofoca', tag: 'Ouviu na calçada? Agora aguente.' },
-  est('Josivan Solar', 'sol', 'Aqui o sol trabalha de carteira assinada.'),
-  lot('Green Valley', 380, 4, 'green', 'Se perguntou o preço, não é pra você.'),
-  { type: 'tax', name: 'Boleto', icon: 'boleto', amount: 100, tag: 'Venceu ontem. Pague 100.' },
+  'cohab', 'dom', 'dom', card(), 'dom', est('Josivan Solar', 'sol', 'Aqui o sol trabalha de carteira assinada.'), 'green', { type: 'tax', name: 'Boleto', icon: 'boleto', amount: 120, tag: 'Venceu ontem. Pague 120.' }, 'green',
 ];
+const seen = {};
+export const TILES = LAYOUT.map((t) => {
+  if (typeof t !== 'string') return t;
+  const b = BAIRROS[t], n = (seen[t] = (seen[t] || 0) + 1);
+  return { type: 'lot', group: t, icon: t, name: `${b.name} ${n}`, short: b.name, price: b.price, color: b.color, tag: b.tag, rent: Math.round(b.price * 0.1), up: Math.round(b.price * 0.05) * 10 };
+});
 
 export const CARDS = [
   { x: 'Choveu forte, teu quintal virou piscina e tu cobrou entrada.', cash: 80 },
@@ -53,12 +56,13 @@ export const CARDS = [
   { x: 'A moto quebrou no meio da ponte.', cash: -90 },
   { x: 'Esqueceu a bomba do poço ligada a noite toda.', cash: -50 },
   { x: 'É teu aniversário! Cada jogador te dá 30.', each: 30 },
+  { x: 'Deu uma festa e cobrou ingresso: 25 de cada um.', each: 25 },
   { x: 'Esqueceu a chave em casa. Volte 3 casas.', move: -3 },
   { x: 'Pegou carona numa carroceria. Ande 4 casas.', move: 4 },
   { x: 'Faltou coentro no feijão. Corra pra Feira.', goto: 0 },
-  { x: 'Foi tirar foto na frente das mansões. Vá ao Green Valley.', goto: 22 },
+  { x: 'Foi tirar foto na frente das mansões. Vá ao Green Valley.', goto: TILES.findIndex((t) => t.group === 'green') },
   { x: 'Confiou no atalho de barro. Vá direto pro Atoleiro.', mud: true },
-  { x: 'O pedreiro voltou! Pague 40 por melhoria construída.', repair: 40 },
+  { x: 'O pedreiro voltou! Pague 40 por casa construída.', repair: 40 },
 ];
 
 const k = '#1b1420';
@@ -85,6 +89,5 @@ export const ICONS = {
   rede: svg(`<path stroke="#a9713f" stroke-width="4" d="M7 42V8M41 42V8"/><path fill="#f58b4c" d="M8 15q16 25 32 0-3 21-16 21T8 15z"/><path d="M14 24l2 9M24 28v8M34 24l-2 9M21 9h5l-5 6h5M31 4h4l-4 5h4"/>`),
   moto: svg(`<circle cx="11" cy="34" r="7" fill="#fff"/><circle cx="37" cy="34" r="7" fill="#fff"/><path fill="#ffd34d" d="M11 32 17 22h13l5 9-8 3h-9z"/><path fill="${k}" d="M12 19h12v4H14z"/><path d="M30 22 28 12h6M37 34 30 21"/>`),
   fofoca: svg(`<path fill="#fff" d="M4 7h27v17H16l-7 7v-7H4z"/><path fill="#ffd34d" d="M21 28h23v12h-4v5l-6-5H21z"/><path d="M10 13h15M10 18h9"/><path stroke-width="3.500" d="M28 34h.1M33 34h.1M38 34h.1"/>`),
-  festa: svg(`<path d="M3 9q21 12 42 0"/><path fill="#e4423f" d="m7 11 7 3-5 7z"/><path fill="#ffd34d" d="m18 14.500 8 .5-4 8z"/><path fill="#2b8fd6" d="m30 14.500 8-2.500-2 8z"/><path fill="#f58b4c" d="M24 25q9 8 3 16h-7q-6-8 4-16z"/><path d="m13 43 22-4M13 39l22 4"/>`),
   boleto: svg(`<path fill="#fff" d="M9 4h30v40l-5-4-5 4-5-4-5 4-5-4-5 4z"/><path d="M15 11h18M15 17h11"/><path stroke-width="3" d="M15 24v9M20 24v9M28 24v9M33 24v9"/><path stroke-width="1.500" d="M24 24v9"/>`),
 };

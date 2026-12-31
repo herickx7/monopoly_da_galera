@@ -1,7 +1,7 @@
 // Robôs jogam centenas de partidas pra conferir as regras. Rode com: npm test
 import assert from 'node:assert/strict';
 import { TILES } from '../js/data.js';
-import { act, newRoom, current, ownedBy, options, tradable, partner, byId } from '../js/engine.js';
+import { act, newRoom, current, ownedBy, options, tradable, groupOf, byId } from '../js/engine.js';
 
 function rng(seed) { return () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 2 ** 32; }; }
 const seen = new Set();
@@ -15,7 +15,7 @@ function play(seed, n, max) {
     for (const i in s.own) {
       const o = s.own[i];
       assert(!byId(s, o.o).out, 'dono fora do jogo');
-      if (o.lv) assert(!o.pawn && s.own[partner(+i)].o === o.o, 'melhoria sem o par');
+      if (o.lv) assert(!o.pawn && groupOf(+i).every((j) => s.own[j]?.o === o.o && Math.abs(s.own[j].lv - o.lv) < 2), 'casa sem o bairro completo');
     }
     if (s.phase === 'play') assert(!current(s).out, 'vez de quem já saiu');
   };
@@ -32,9 +32,9 @@ function play(seed, n, max) {
       if (i !== undefined) go(id, { t: 'down', i }); else if (j !== undefined) go(id, { t: 'pawn', i: j }); else go(id, { t: 'bust' });
     } else {
       if (s.step === 'end') {
-        const want = mine.map((i) => (TILES[i].type === 'lot' ? partner(i) : -1)).find((j) => j >= 0 && s.own[j] && s.own[j].o !== id && tradable(s, s.own[j].o).includes(j));
+        const want = mine.flatMap((i) => (TILES[i].type === 'lot' ? groupOf(i) : [])).find((j) => s.own[j] && s.own[j].o !== id && tradable(s, s.own[j].o).includes(j));
         if (want !== undefined && r() < 0.3) {
-          const give = tradable(s, id).filter((i) => i !== partner(want)).slice(0, 1);
+          const give = tradable(s, id).filter((i) => TILES[i].group !== TILES[want].group).slice(0, 1);
           if (go(id, { t: 'offer', to: s.own[want].o, give, get: [want], pay: Math.min(p.cash, 50), ask: 0 })) go(s.trade.to, { t: r() < 0.6 ? 'accept' : 'decline' });
         }
         for (const i of ownedBy(s, id)) { if (current(s).cash > TILES[i].price + 200) go(id, { t: 'redeem', i }); if (TILES[i].up && current(s).cash > TILES[i].up + 200) go(id, { t: 'up', i }); }
@@ -46,6 +46,7 @@ function play(seed, n, max) {
   return null;
 }
 
+assert.equal(TILES.length, 40);
 for (const n of [2, 3, 4, 6]) {
   const r = Array.from({ length: 300 }, (_, i) => play(i * 97 + n, n, 0));
   const done = r.filter((x) => x !== null).sort((a, b) => a - b);
