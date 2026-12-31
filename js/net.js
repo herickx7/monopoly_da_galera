@@ -30,7 +30,7 @@ export async function openOnline({ code, name, onState, onPresence, onLink, onSk
   else {
     const raw = (await D.get(at('state'))).val();
     if (!raw) throw new Error('Não achei essa sala. Confere o código?');
-    if (JSON.parse(raw).v !== 3) throw new Error('Essa sala é da versão antiga. Crie outra.');
+    if (JSON.parse(raw).v !== 4) throw new Error('Essa sala é da versão antiga. Crie outra.');
     const s = JSON.parse(raw), inside = s.players.some((p) => p.id === uid);
     if (!inside && s.phase !== 'lobby') throw new Error('Essa partida já começou.');
     if (!inside && s.players.length >= 6) throw new Error('A sala já está cheia (6 jogadores).');

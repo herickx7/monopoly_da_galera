@@ -4,12 +4,15 @@ import { TILES } from '../js/data.js';
 import { act, newRoom, current, ownedBy, options, tradable, groupOf, byId } from '../js/engine.js';
 
 function rng(seed) { return () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 2 ** 32; }; }
-const seen = new Set();
+const seen = new Set(); let quebras = 0;
 
 function play(seed, n, max) {
   const r = rng(seed);
   let s = newRoom('p0'), moves = 0, T = 1000;
-  const go = (id, a) => { const x = act(s, id, a, r, T); if (x) { s = x; seen.add(a.t); check(); } return !!x; };
+  const go = (id, a) => { const x = act(s, id, a, r, T); if (x) {
+    // quem quebra devolve tudo pro banco: ninguém herda propriedade
+    for (const p of s.players) if (!p.out && x.players.find((q) => q.id === p.id)?.out) { quebras++; for (const i of ownedBy(s, p.id)) assert(!x.own[i], 'propriedade de falido mudou de dono'); }
+    s = x; seen.add(a.t); check(); } return !!x; };
   const check = () => {
     for (const p of s.players) assert(Number.isInteger(p.cash) && p.cash >= 0, `caixa inválido: ${p.cash}`);
     for (const i in s.own) {
@@ -59,4 +62,4 @@ for (const n of [2, 3, 4, 6]) {
 }
 for (let i = 0; i < 100; i++) assert(play(i, 4, 15) !== null, 'o limite de rodadas não encerrou a partida');
 for (const t of ['buy', 'pass', 'ride', 'settle', 'down', 'pawn', 'sell', 'timeout', 'redeem', 'bust', 'up', 'accept', 'decline', 'unstick', 'leave', 'skip']) assert(seen.has(t), `ação nunca testada: ${t}`);
-console.log('Regras ok.');
+console.log(`Regras ok. ${quebras} falências conferidas.`);

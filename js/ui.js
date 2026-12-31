@@ -1,6 +1,7 @@
 import { TILES, ICONS, TOKENS, COLORS, LEVELS, GAME, MAX_LV, EST_RENT, TURN_MS, LAP_BONUS, START_CASH, MUD_FEE, RIDE_FEE } from './data.js';
 import { byId, current, ownedBy, options, tradable, groupOf, hasSet, rentAt, rentOf, redeemCost, sellValue, pawnValue, worth } from './engine.js';
 import { createScene, tokenThumbs } from './scene.js';
+import { SCENES, drawScene } from './scenes.js';
 import { fileToSkin, loadSkin } from './skin.js';
 import { hasFirebase, openOnline, openLocal } from './net.js';
 
@@ -10,7 +11,7 @@ const esc = (t) => String(t).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const store = { get: (k) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* sem armazenamento */ } } };
 const btn = (a, label, cls = '', extra = '') => `<button class="btn ${cls}" data-a="${a}" ${extra}>${label}</button>`;
-const chip = (p) => (skins[p.id] ? `<span class="chip duo"><img class="face" style="--c:${COLORS[p.tok]}" src="${skins[p.id].face}" alt="Skin de ${esc(p.name)}"><img class="mini" src="${thumbs[p.tok]}" alt="${TOKENS[p.tok]}"></span>` : `<img class="chip" src="${thumbs[p.tok]}" alt="${TOKENS[p.tok]}">`);
+const chip = (p) => (skins[p.id] ? `<span class="chip duo"><img class="face" style="--c:${COLORS[p.tok]}" src="${skins[p.id].face}" alt="Skin de ${esc(p.name)}"></span>` : `<img class="chip" src="${thumbs[p.tok]}" alt="${TOKENS[p.tok]}">`);
 const pic = (t) => (t.foto ? `<img class="foto" src="${esc(t.foto)}" alt="">` : ICONS[t.icon]);
 const soundText = () => `${muted ? '🔇' : '🔊'}<span class="lbl"> ${muted ? 'Som desligado' : 'Som ligado'}</span>`;
 const drawSound = () => document.querySelectorAll('[data-a=mute]').forEach((b) => { b.innerHTML = soundText(); b.setAttribute('aria-label', muted ? 'Ligar o som' : 'Desligar o som'); });
@@ -19,6 +20,7 @@ const swatch = (t) => (t.color ? `--c:${t.color}` : '');
 
 let net = null, S = null, queue = [], busy = false, online = {}, linked = true, boardReady = false, view = null, thumbs = [];
 let skins = {}, skinJob = 0; // skins já carregadas, por jogador
+let turnKey = '';
 let managing = false, asked = 0;
 let shown = {}; // posição e dinheiro que estão na tela enquanto a animação roda
 let muted = store.get('ib-mudo') === '1';
@@ -63,7 +65,7 @@ function pickSkin(id) {
 /* ---------- entrada ---------- */
 const urlCode = () => (new URLSearchParams(location.search).get('sala') || '').toUpperCase();
 function home() {
-  net = null; S = null; boardReady = false; skins = {}; skinJob++; queue = []; busy = false;
+  net = null; S = null; boardReady = false; skins = {}; skinJob++; turnKey = ''; app.classList.remove('myturn'); document.title = GAME; queue = []; busy = false;
   const c = urlCode();
   view.demo(true); view.overview(); view.sit([0, 1, 2, 3, 4, 5].map((tok) => ({ id: `d${tok}`, tok, name: '' })));
   app.innerHTML = `<main class="menu panel"><h1>IFRN <span>Brothers</span></h1><p>Feche o bairro, levante as casas e quebre os amigos. De 2 a 6 jogadores.</p>
@@ -116,28 +118,58 @@ const snap = () => { shown = Object.fromEntries(S.players.map((p) => [p.id, { po
 
 // Se a aba ficar escondida a animação para; o limite de tempo evita que o jogo fique preso nela.
 const until = (p, ms) => Promise.race([p, wait(ms)]);
-const pieces = (id) => view.layout(S.players.map((p) => ({ id: p.id, tok: p.tok, out: p.out, pos: shown[p.id]?.pos ?? p.pos })), id);
+const pieces = (id) => view.layout(S.players.map((p) => ({ id: p.id, tok: p.tok, out: p.out, skin: skins[p.id], pos: shown[p.id]?.pos ?? p.pos })), id);
+/* cartão grande no meio da tela: todo mundo vê, e quem já leu pode tocar pra seguir */
+let skipCard = null;
+function showCard(html, cls, ms) {
+  return new Promise((done) => {
+    const g = document.createElement('div'); g.className = `gossip ${cls}`; g.innerHTML = `${html}<small class="skip">toque pra continuar</small>`; app.append(g);
+    const born = Date.now(), end = () => { clearTimeout(t); skipCard = null; g.remove(); done(); }, t = setTimeout(end, ms);
+    skipCard = () => { if (Date.now() - born > 900) end(); }; g.addEventListener('click', () => skipCard?.());
+  });
+}
+const portrait = (p) => `<figure style="--c:${COLORS[p.tok]}"><img class="${skins[p.id] ? 'px' : ''}" src="${skins[p.id]?.face || thumbs[p.tok]}" alt=""><figcaption>${esc(p.name)}</figcaption></figure>`;
+const value = (v) => (v ? `<strong class="val ${v > 0 ? 'good' : 'bad'}">${v > 0 ? '+' : '−'}${Math.abs(v)}</strong>` : '');
+function noteCard(e) {
+  const p = byId(S, e.p), t = TILES[e.i], q = e.to && byId(S, e.to);
+  const right = t ? `<figure style="--c:${t.color || '#5a2a8c'}">${pic(t)}<figcaption>${t.name}</figcaption></figure>` : q ? portrait(q) : '';
+  return showCard(`<article class="bigcard ${e.k}"><h2>${esc(e.h || 'ACONTECEU')}</h2><div class="who">${portrait(p)}${right ? `<b class="arrow">${q ? '⇄' : '➜'}</b>${right}` : ''}${value(e.v)}</div><p>${esc(e.x)}</p></article>`, 'full', 4300);
+}
+function sceneCard(e) {
+  const p = byId(S, e.p), t = TILES[e.i], q = e.to && byId(S, e.to), c = SCENES[t.icon], me1 = !net.local && e.p === net.uid;
+  const say = esc(c.fala).replace('{n}', me1 ? (/(^|[.!?] )\{n\}/.test(c.fala) ? 'Tu' : 'tu') : esc(p.name));
+  return showCard(`<article class="bigcard bad cenario"><h2>${c.titulo}</h2>${drawScene(t.icon, skins[p.id]?.body || thumbs[p.tok])}<p>${say}</p>
+    <div class="who pay">${portrait(p)}<b class="arrow">${e.debt ? 'deve' : 'paga'} ➜</b><strong class="val bad">${e.v}</strong>${q ? `<b class="arrow">➜</b>${portrait(q)}` : `<figure style="--c:#3c4257">${pic(t)}<figcaption>${t.name}</figcaption></figure>`}</div></article>`, 'full', 7600);
+}
+/* cartõezinhos de compra, venda, troca... */
+function addNote(e) {
+  const box = $('#notes'), p = byId(S, e.p), t = TILES[e.i]; if (!box || !p) return;
+  const n = document.createElement('div'); n.className = `notice ${e.k}`; n.style.cssText = t?.color ? `--c:${t.color}` : `--c:${COLORS[p.tok]}`;
+  n.innerHTML = `${chip(p)}<p>${esc(e.x)}</p>`; box.prepend(n); while (box.children.length > 3) box.lastChild.remove();
+  setTimeout(() => n.classList.add('bye'), 5200); setTimeout(() => n.remove(), 5600);
+}
 const sitAll = () => view.sit(S.players.map((p) => ({ id: p.id, tok: p.tok, name: p.name, out: p.out, skin: skins[p.id] })));
 async function animate(s, before) {
   if (!shown[s.players[0].id]) snap();
   pieces(before.players[before.turn].id); view.mark([]);
   for (let i = 0; i < s.ev.length; i++) {
     const e = s.ev[i];
-    if (e.t === 'dice') { sfx.dice(); await until(view.roll(e.d), 2500); await wait(450); }
+    if (e.t === 'dice') { sfx.dice(); await until(view.roll(e.d), 4200); await wait(950); }
     if (e.t === 'move') {
-      const n = Math.abs(e.n), ms = n > 12 ? 110 : 230;
+      const n = Math.abs(e.n), ms = n > 12 ? 230 : 430;
       view.follow((e.from + e.n + 80) % 40);
       for (let k = 1; k <= n; k++) {
         shown[e.p].pos = (e.from + Math.sign(e.n) * k + 80) % 40;
-        await until(view.hop(e.p, shown[e.p].pos, ms), 900); sfx.hop();
+        await until(view.hop(e.p, shown[e.p].pos, ms), 1400); sfx.hop();
       }
     }
-    if (e.t === 'jump') { shown[e.p].pos = e.to; view.follow(e.to); await until(view.hop(e.p, e.to, 800), 2000); sfx.down(); }
-    if (e.t === 'land') { pieces(e.p); view.mark([e.i]); await wait(500); view.mark([]); }
+    if (e.t === 'jump') { shown[e.p].pos = e.to; view.follow(e.to); await until(view.hop(e.p, e.to, 1400), 2600); sfx.down(); }
+    if (e.t === 'land') { pieces(e.p); view.mark([e.i]); await wait(800); view.mark([]); }
+    if (e.t === 'note') { sfx.card(); if (managing) addNote(e); else await noteCard(e); }
+    if (e.t === 'scene') { managing = false; dlg.close(); sfx.down(); await sceneCard(e); }
     if (e.t === 'card') {
       sfx.card();
-      const g = document.createElement('div'); g.className = 'gossip'; g.innerHTML = `<div>${e.i === undefined ? ICONS.fofoca : pic(TILES[e.i])}<p>${esc(e.x)}</p></div>`;
-      app.append(g); await wait(2900); g.remove();
+      await showCard(`<article class="bigcard ${e.k}"><h2>MATUTAGE</h2><div class="matu">${ICONS.fofoca}<p>${esc(e.x)}</p></div><strong class="fx ${e.k}">${esc(e.fx)}</strong></article>`, 'full', 6000);
     }
     if (e.t === 'cash') {
       const mine = net.local || e.p === net.uid;
@@ -146,7 +178,7 @@ async function animate(s, before) {
       if (s.ev[i + 1]?.t !== 'cash') await wait(650);
     }
     if (e.t === 'buy' || e.t === 'build') { drawTiles(); sfx.up(); await until(view.pop(e.i), 900); }
-    if (e.t === 'turn') { pieces(e.p); view.rest(shown[e.p].pos); view.cheer(e.p); if (net.local || e.p === net.uid) sfx.turn(); }
+    if (e.t === 'turn') { pieces(e.p); view.rest(shown[e.p].pos); view.cheer(e.p); }
     if (e.t === 'win') { sfx.win(); view.overview(); confetti(); }
   }
 }
@@ -165,7 +197,7 @@ function confetti() {
 
 /* ---------- sala ---------- */
 function lobby() {
-  boardReady = false; view.demo(true); sitAll();
+  boardReady = false; turnKey = ''; app.classList.remove('myturn'); view.demo(true); sitAll();
   const host = net.local || S.host === net.uid, mine = byId(S, me());
   app.innerHTML = `<main class="menu panel">
   ${net.local ? '<h2>Quem vai jogar?</h2>' : `<div><p class="note">Código da sala</p><p class="code">${net.code}</p></div>
@@ -175,8 +207,8 @@ function lobby() {
     : `<span class="grow">${esc(p.name)}${p.id === S.host ? ' <span class="note">(dono da sala)</span>' : ''}${online[p.id] ? '' : ' <span class="note">· offline</span>'}</span>`}
     ${host && p.id !== S.host ? `<button class="link" data-a="kick" data-id="${p.id}">Tirar</button>` : ''}</div>`).join('')}</div>
   ${net.local && S.players.length < 6 ? btn('add', 'Adicionar jogador', 'alt') : ''}
-  ${!net.local && mine ? `<div><p class="note" style="margin-bottom:6px">Tua peça no tabuleiro: ${TOKENS[mine.tok]}</p><div class="toks">${TOKENS.map((t, i) => `<button data-a="tok" data-i="${i}" title="${t}" aria-label="${t}" ${S.players.some((p) => p.tok === i) ? 'disabled' : ''}><img src="${thumbs[i]}" alt=""></button>`).join('')}</div>
-    <div class="skin">${skins[mine.id] ? `<img src="${skins[mine.id].body}" alt="Tua skin">` : ''}<div class="grow">${btn('skin', skins[mine.id] ? 'Trocar skin' : 'Usar minha skin', 'alt', `data-id="${mine.id}"`)}${skins[mine.id] ? `<button class="link" data-a="noskin" data-id="${mine.id}">Tirar</button>` : ''}<p class="note">É quem senta na mesa. PNG de skin do Minecraft, 64×64 ou 64×32.</p></div></div></div>` : ''}
+  ${!net.local && mine ? `<div><p class="note" style="margin-bottom:6px">${skins[mine.id] ? 'Tua cor na partida' : `Tua peça no tabuleiro: ${TOKENS[mine.tok]}`}</p><div class="toks">${TOKENS.map((t, i) => `<button data-a="tok" data-i="${i}" title="${t}" aria-label="${t}" ${S.players.some((p) => p.tok === i) ? 'disabled' : ''}><img src="${thumbs[i]}" alt=""></button>`).join('')}</div>
+    <div class="skin">${skins[mine.id] ? `<img src="${skins[mine.id].body}" alt="Tua skin">` : ''}<div class="grow">${btn('skin', skins[mine.id] ? 'Trocar skin' : 'Usar minha skin', 'alt', `data-id="${mine.id}"`)}${skins[mine.id] ? `<button class="link" data-a="noskin" data-id="${mine.id}">Tirar</button>` : ''}<p class="note">Senta na mesa e vira tua peça. PNG de skin do Minecraft, 64×64 ou 64×32.</p></div></div></div>` : ''}
   ${host ? `<label>Duração<select id="max"><option value="0">Até sobrar um</option><option value="15">15 rodadas (rápida)</option><option value="30">30 rodadas</option></select></label>` : ''}
   ${host ? btn('start', S.players.length < 2 ? 'Falta pelo menos mais um' : 'Começar partida', '', S.players.length < 2 ? 'disabled' : '') : '<p class="note">Esperando o dono da sala começar.</p>'}
   <div class="row"><button class="link" data-a="mute">${soundText()}</button><button class="link" data-a="quit">Sair</button></div></main>`;
@@ -190,7 +222,7 @@ function buildTable() {
   view.demo(false);
   app.innerHTML = `<div class="left"><div class="title panel"><h2>IFRN <span>Brothers</span></h2><p class="note" id="info"></p></div><div class="plist panel"></div><div class="log panel"></div></div>
   <div class="tools"><button data-a="zoom"></button><button data-a="flat">Cima</button><button data-a="turn">Girar</button><button data-a="mute"></button><button data-a="rules" class="help" aria-label="Como se joga">?</button><button data-a="askquit" aria-label="Sair da partida">✕</button></div>
-  <div class="dock panel" id="acts"></div>`;
+  <div class="turn panel" id="turn"></div><div class="dock" id="acts"></div><div id="notes" aria-live="polite"></div>`;
   boardReady = true; view.restDice(S.dice); view.overview();
 }
 function drawTiles() {
@@ -209,35 +241,50 @@ const say = (t) => `<p class="say">${t}</p>`;
 const deedCard = (t, line) => `<div class="deed" style="${swatch(t)}"><header><h3>${t.name}</h3></header><div class="body">${pic(t)}<p>${line}</p></div></div>`;
 const monopoly = (i) => groupOf(i).map((j) => TILES[j].name).join(' + ');
 const key = '<kbd>espaço</kbd>';
+const ico = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">${d}</svg>`;
+const BIG = {
+  roll: ico('<rect x="2.500" y="8" width="13" height="13" rx="3"/><path d="M8 5l2.500-2.500a2 2 0 0 1 2.800 0l8 8a2 2 0 0 1 0 2.800L18.500 16"/><path stroke-width="3" d="M6.500 12h.01M11.500 17h.01M11.500 12h.01M6.500 17h.01"/>'),
+  mine: ico('<path d="M3 11l6-5 6 5v9H3z"/><path d="M7.500 20v-5h3v5"/><path d="M12 5l3-2.500 6 5V20h-6"/>'),
+  trade: ico('<path d="M4 8h14l-4-4M20 16H6l4 4"/>'), end: ico('<path d="M5 5l8 7-8 7zM18 5v14"/>'),
+  buy: ico('<path d="M3 11l9-8 9 8v10H3z"/><path d="M12 10v7M8.500 13.500h7"/>'), pass: ico('<path d="M6 6l12 12M18 6L6 18"/>'),
+  settle: ico('<rect x="2.500" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="3"/>'), unstick: ico('<path d="M3 16h12l3-6h-6l-2-4H6v10"/><circle cx="7" cy="18" r="3"/><circle cx="17" cy="18" r="3"/>'),
+};
+BIG.goride = BIG.end; BIG.askbust = BIG.pass; BIG.decline = BIG.pass; BIG.skip = BIG.end; BIG.result = BIG.settle;
+const big = (a, label, cls = '', extra = '') => `<button class="btn big ${cls}" data-a="${a}" ${extra}>${BIG[a]}<span>${label}</span></button>`;
 function drawActs(on = !busy) {
-  const box = $('#acts'); if (!box) return;
-  const put = (text, buttons = '', card = '') => { box.innerHTML = `<div class="head">${card || say(text)}<span class="clock" role="timer"></span></div>${buttons ? `<div class="acts">${buttons}</div>` : ''}<div class="bar"><i></i></div>`; drawClock(); };
-  if (S.phase === 'over') { put(`${esc(byId(S, S.winner).name)} é o novo dono de Assú!`, btn('result', 'Ver resultado')); return; }
+  const box = $('#acts'), top = $('#turn'); if (!box) return;
+  // no alto, de quem é a vez e o relógio; embaixo, os botões grandes
+  const put = (text, buttons = '', card = '') => {
+    const c = S.phase === 'play' ? current(S) : byId(S, S.winner), yours = S.phase === 'play' && myTurn();
+    top.className = `turn panel ${yours ? 'yours' : ''}`; top.style.setProperty('--p', COLORS[c.tok]);
+    top.innerHTML = `<div class="head">${chip(c)}<div class="grow"><h2>${S.phase === 'over' ? 'Fim de jogo' : yours && !net.local ? 'SUA VEZ!' : `Vez de ${esc(c.name)}`}</h2><p>${text}</p></div><span class="clock" role="timer"></span></div><div class="bar"><i></i></div>`;
+    box.innerHTML = card + buttons; box.hidden = !buttons; drawClock();
+  };
+  if (S.phase === 'over') { put(`${esc(byId(S, S.winner).name)} é o novo dono de Assú!`, big('result', 'Ver resultado')); return; }
   const p = current(S), t = TILES[p.pos], nm = esc(p.name);
-  box.classList.toggle('mine-turn', myTurn());
-  if (!on) { put(`Vez de ${nm}`); return; }
+  if (!on) { put('Jogando…'); return; }
   if (!linked) { put('Sem conexão. Tentando voltar…'); return; }
   if (!myTurn()) {
     const doing = { roll: 'vai jogar os dados', buy: `tá pensando em comprar ${t.name}`, ride: 'tá escolhendo onde o mototáxi para', debt: 'tá negativado e se virando', end: 'tá fechando a vez' }[S.step];
-    put(`${nm} ${doing}.`, away(p) ? btn('skip', 'Pular a vez (offline)', 'alt') : ''); return;
+    put(`${doing[0].toUpperCase()}${doing.slice(1)}.`, away(p) ? big('skip', 'Pular a vez (offline)', 'alt') : ''); return;
   }
-  const who = net.local ? `${nm}, ` : '', up = (x) => (who ? x : x[0].toUpperCase() + x.slice(1));
+  const who = '', up = (x) => x[0].toUpperCase() + x.slice(1);
   const waiting = S.trade && !net.local && S.trade.from === net.uid;
-  const more = btn('mine', 'Gerenciar propriedades', 'alt') + (waiting ? btn('decline', 'Cancelar troca', 'alt') : S.trade ? '' : btn('trade', 'Propor troca', 'alt'));
+  const more = big('mine', 'Propriedades', 'alt') + (waiting ? big('decline', 'Cancelar troca', 'alt') : S.trade ? '' : big('trade', 'Propor troca', 'alt'));
   const wait4 = waiting ? ` Esperando ${esc(byId(S, S.trade.to).name)} responder a troca.` : '';
-  if (S.step === 'roll' && p.stuck) put(who + up('tu tá atolado. Tire 7 ou mais pra sair.') + wait4, btn('roll', `Tentar a sorte ${key}`) + btn('unstick', `Chamar trator (${MUD_FEE})`, 'alt', p.cash < MUD_FEE ? 'disabled' : '') + more);
-  else if (S.step === 'roll') put((S.again ? who + up('dados iguais! Joga de novo.') : who + up('é tua vez!')) + wait4, btn('roll', `Jogar dados ${key}`) + more);
-  else if (S.step === 'buy') put('', btn('buy', p.cash < t.price ? 'Falta dinheiro' : `Comprar por ${t.price}`, '', p.cash < t.price ? 'disabled' : '') + btn('pass', 'Deixar', 'alt'), deedCard(t, `${t.type === 'lot' ? `Aluguel a partir de ${t.rent}` : `Monopólio: ${monopoly(p.pos)}`}<br>${who ? `Caixa de ${nm}` : 'Teu caixa'}: ${p.cash}`));
+  if (S.step === 'roll' && p.stuck) put(who + up('tu tá atolado. Tire 7 ou mais pra sair.') + wait4, big('roll', `Tentar a sorte ${key}`) + big('unstick', `Chamar trator (${MUD_FEE})`, 'alt', p.cash < MUD_FEE ? 'disabled' : '') + more);
+  else if (S.step === 'roll') put((S.again ? who + up('dados iguais! Joga de novo.') : who + up('jogue os dados.')) + wait4, big('roll', `Jogar dados ${key}`) + more);
+  else if (S.step === 'buy') put(`Quer comprar ${t.name}?`, big('buy', p.cash < t.price ? 'Falta dinheiro' : `Comprar por ${t.price}`, '', p.cash < t.price ? 'disabled' : '') + big('pass', 'Deixar', 'alt'), deedCard(t, `${t.type === 'lot' ? `Aluguel a partir de ${t.rent}` : `Monopólio: ${monopoly(p.pos)}`}<br>Caixa: ${p.cash}`));
   else if (S.step === 'ride') {
-    if (p.cash < RIDE_FEE) put('Sem dinheiro pro mototáxi.', btn('pass', 'Seguir'));
-    else put(`Mototáxi por ${RIDE_FEE}. Toque numa casa do tabuleiro ou escolha aqui.`, `<select id="ride" aria-label="Destino">${TILES.map((x, i) => (i === p.pos ? '' : `<option value="${i}">${x.name}${S.own[i] ? ` (${esc(byId(S, S.own[i].o).name)})` : x.price ? ` · ${x.price}` : ''}</option>`)).join('')}</select>${btn('goride', 'Ir')}${btn('pass', 'Ficar', 'alt')}`);
+    if (p.cash < RIDE_FEE) put('Sem dinheiro pro mototáxi.', big('pass', 'Seguir'));
+    else put(`Mototáxi por ${RIDE_FEE}. Toque numa casa do tabuleiro ou escolha aqui.`, `<select id="ride" aria-label="Destino">${TILES.map((x, i) => (i === p.pos ? '' : `<option value="${i}">${x.name}${S.own[i] ? ` (${esc(byId(S, S.own[i].o).name)})` : x.price ? ` · ${x.price}` : ''}</option>`)).join('')}</select>${big('goride', 'Ir')}${big('pass', 'Ficar', 'alt')}`);
   } else if (S.step === 'debt') {
     const miss = S.debt.amt - p.cash;
-    if (miss <= 0) put(who + up('já dá pra quitar a dívida.') + wait4, btn('settle', `Pagar ${S.debt.amt}`) + more);
-    else put(`${who + up('tu tá negativado em')} ${miss}. Venda, penhore ou troque pra não quebrar.${wait4}`, more + btn('askbust', 'Declarar falência', 'bad'));
+    if (miss <= 0) put(who + up('já dá pra quitar a dívida.') + wait4, big('settle', `Pagar ${S.debt.amt}`) + more);
+    else put(`${who + up('tu tá negativado em')} ${miss}. Venda, penhore ou troque pra não quebrar.${wait4}`, more + big('askbust', 'Declarar falência', 'bad'));
   } else {
     const can = ownedBy(S, p.id).some((i) => options(S, p.id, i).up);
-    put(who + up(can ? 'tu tem monopólio e pode construir!' : 'negocie ou passe a rodada.') + wait4, more + btn('end', `Passar a rodada ${key}`));
+    put(who + up(can ? 'tu tem monopólio e pode construir!' : 'negocie ou passe a rodada.') + wait4, more + big('end', `Passar a rodada ${key}`));
   }
 }
 /* ---------- relógio de 90 segundos ---------- */
@@ -267,6 +314,18 @@ function render() {
   $('#info').textContent = `Rodada ${Math.min(S.round, S.max || Infinity)}${S.max ? ` de ${S.max}` : ''}${net.local ? '' : ` · sala ${net.code}`}`;
   drawSound(); drawZoom();
   $('.log').innerHTML = S.log.slice().reverse().map((l) => `<p>${esc(l)}</p>`).join('');
+  // Chegou a vez: aviso grande no meio, som, borda na tela e título da aba.
+  const mineNow = S.phase === 'play' && myTurn(), tk = `${S.round}-${S.turn}`;
+  app.classList.toggle('myturn', mineNow); if (mineNow) app.style.setProperty('--p', COLORS[current(S).tok]);
+  document.title = mineNow && !net.local ? '▶ SUA VEZ! IFRN Brothers' : GAME;
+  if (!busy && turnKey !== tk) {
+    turnKey = tk;
+    if (mineNow) {
+      const c = current(S), b = document.createElement('div'); b.className = 'splash'; b.style.setProperty('--p', COLORS[c.tok]);
+      b.innerHTML = `${chip(c)}<h2>${net.local ? `Vez de ${esc(c.name)}` : 'SUA VEZ!'}</h2>`; app.append(b); setTimeout(() => b.remove(), 2000);
+      [523, 659, 880].forEach((f, i) => beep(f, 0.2, 'triangle', i * 0.12)); if (!net.local) navigator.vibrate?.([120, 60, 120]);
+    }
+  }
   if (managing && (!myTurn() || S.phase !== 'play')) { managing = false; dlg.close(); }
   if (managing && !busy) mine();
   if (!busy && S.phase === 'over' && dlg.dataset.k !== `r${S.seq}`) result();
@@ -334,14 +393,14 @@ function rules() {
   <li>Cada bairro tem uma cor e 2 ou 3 casas no tabuleiro. Comprou todas? O aluguel dobra e dá pra construir até 3 casas e um sobrado em cada uma, sempre por igual.</li>
   <li>Estabelecimentos formam dois monopólios: <b>Bambam + Vaneide</b> (rosa) e <b>Josivan Solar + Educandário + Chafariz</b> (turquesa). Eles cobram pelos dados, e com o grupo completo o aluguel dispara.</li>
   <li>Tu tem 90 segundos pra jogar os dados e mais 90 pra agir. Acabou o tempo, a vez passa. Se estiver devendo, o jogo vende e penhora por ti.</li>
-  <li>Na sala, cada um pode subir a própria skin de Minecraft em PNG. Ela senta na mesa e joga com a peça que tu escolher.</li>
+  <li>Na sala, cada um pode subir a própria skin de Minecraft em PNG. Ela senta na mesa e também vira tua peça no tabuleiro.</li>
   <li>Toque no tabuleiro pra ver de perto: a câmera acompanha a jogada, arrastar desliza, e tocar numa casa abre os detalhes. Pra afastar, toque no centro ou na mesa.</li>
   <li>No teclado, Z aproxima e afasta, espaço joga os dados e passa a rodada, e M liga ou desliga o som.</li>
   <li>Dados iguais dão direito a jogar de novo, até duas vezes seguidas.</li>
   <li>No Atoleiro, tire 7 ou mais ou pague ${MUD_FEE}. Na terceira tentativa tu sai de qualquer jeito.</li>
   <li>O Mototáxi leva pra qualquer casa por ${RIDE_FEE}.</li>
-  <li>Na tua vez, abra Gerenciar propriedades pra construir, vender ou penhorar. Troca é o jeito mais rápido de fechar bairro.</li>
-  <li>Quem não consegue pagar quebra. O último de pé vence, ou o mais rico se a partida tiver limite de rodadas.</li></ul>${close}`);
+  <li>Na tua vez, abra Propriedades pra construir, vender ou penhorar. Troca é o jeito mais rápido de fechar bairro.</li>
+  <li>Quem não consegue pagar quebra, e as propriedades dele ficam sem dono, à venda de novo. O último de pé vence, ou o mais rico se a partida tiver limite de rodadas.</li></ul>${close}`);
 }
 const confirmBox = (text, a, label) => open(`<h2>${text}</h2><div class="row">${btn(a, label, 'bad')}<button class="btn alt" data-a="close">Voltar</button></div>`);
 let tt; function toast(m, ms = 3200) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), ms); }
@@ -395,6 +454,7 @@ document.addEventListener('keydown', (e) => {
   if (!S || !boardReady || dlg.open || e.ctrlKey || e.metaKey || e.altKey || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
   if (e.key.toLowerCase() === 'm' && !e.repeat) return wrap.mute();
   if ((e.key.toLowerCase() === 'z' || (e.key === 'Escape' && view.close)) && !e.repeat) return wrap.zoom();
+  if (e.code === 'Space' && skipCard) { e.preventDefault(); if (!e.repeat) skipCard(); return; }
   if (e.code !== 'Space' || (e.target.tagName === 'BUTTON' && e.target.matches(':focus-visible'))) return;
   e.preventDefault(); document.activeElement?.blur();
   if (!e.repeat && !busy && linked && myTurn() && ['roll', 'end'].includes(S.step)) send({ t: S.step });

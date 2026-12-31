@@ -1,3 +1,5 @@
+import { PEDRO as pedroArt } from './scenes.js';
+
 // Tudo que dá pra personalizar sem mexer nas regras: bairros, preços, cartas e ícones.
 export const GAME = 'IFRN Brothers';
 export const START_CASH = 1800;
@@ -18,10 +20,10 @@ export const LEVELS = ['Terreno', '1 casa', '2 casas', '3 casas', 'Sobrado'];
 
 // Do mais barato pro mais caro. Pra mudar a ordem de riqueza, troque os preços aqui.
 export const BAIRROS = {
-  centro: { name: 'Centro', price: 60, color: '#93a4b3', tag: 'Um poste, um banco e muita história.' },
+  parati: { name: 'Parati', price: 60, color: '#27bdf5', tag: 'O barquinho tá pago. A casa, não.' },
   alto: { name: 'Alto São Francisco', price: 90, color: '#f39a5f', tag: 'Subida é treino grátis de perna.' },
   janduis: { name: 'Janduís', price: 120, color: '#ffd51f', tag: 'Aqui até o cacto pede sombra.' },
-  parati: { name: 'Parati', price: 150, color: '#27bdf5', tag: 'O barquinho tá pago. A casa, não.' },
+  centro: { name: 'Centro', price: 150, color: '#93a4b3', tag: 'Um poste, um banco e muita história.' },
   boi: { name: 'Boichoco', price: 180, color: '#a4511f', tag: 'O boi é quem manda na rua.' },
   buraco: { name: "Buraco D'Água", price: 210, color: '#1f56e0', tag: 'Terreno com piscina natural no asfalto.' },
   fruta: { name: 'Frutilândia', price: 250, color: '#ff7a0f', tag: 'Cheiro de manga e dinheiro.' },
@@ -31,17 +33,18 @@ export const BAIRROS = {
 };
 const EST_COLOR = { dupla: '#ff3f9b', trio: '#0c9aa6' };
 const est = (group, name, icon, tag) => ({ type: 'est', group, color: EST_COLOR[group], name, short: name, price: 170, icon, tag });
-const card = () => ({ type: 'card', name: 'Fofoca', icon: 'fofoca', tag: 'Ouviu na calçada? Agora aguente.' });
+const card = () => ({ type: 'card', name: 'Matutage', icon: 'fofoca', tag: 'Tire uma carta e aguente o que vier.' });
 
 // Pra usar uma imagem tua nesta casa: ponha o arquivo na pasta do projeto e escreva o caminho em "foto" (ex.: 'img/taxa.jpg').
-const TAX = { type: 'tax', name: 'Lulinha', icon: 'latinha', foto: '', amount: 200, tag: 'Parou aqui, paga 200 de imposto. A latinha de Cana Braba é por tua conta.' };
+const TAX = { type: 'tax', name: 'Lulinha', icon: 'latinha', foto: '', amount: 200, tag: 'Imposto do amor: paga 200 com carinho. A latinha de Cana Braba é por tua conta.' };
+const PEDRO = { type: 'tax', name: 'Pedro Igor', icon: 'pedro', foto: '', amount: 100, tag: 'Entrou na call? Paga 100 por ter humilhado ele.' };
 
 // 40 casas em sentido horário: um canto e nove casas, quatro vezes. Texto = bairro.
 const LAYOUT = [
   { type: 'start', name: 'Feira', icon: 'feira', tag: `Passou por aqui, ganhou ${LAP_BONUS}.` },
-  'centro', est('dupla', 'Bambam', 'calcinhaRosa', 'Varal sempre animado.'), 'centro', 'alto', 'alto', card(), 'alto', 'janduis', 'janduis',
+  'parati', est('dupla', 'Bambam', 'calcinhaRosa', 'Varal sempre animado.'), 'parati', 'alto', 'alto', card(), 'alto', 'janduis', 'janduis',
   { type: 'mud', name: 'Atoleiro', icon: 'atoleiro', tag: 'Choveu, atolou. Boa sorte.' },
-  'janduis', est('trio', 'Chafariz', 'chafariz', 'Água pra todo mundo. De graça, nunca.'), 'parati', 'parati', 'parati', 'boi', card(), 'boi', 'boi',
+  'janduis', est('trio', 'Chafariz', 'chafariz', 'Água pra todo mundo. De graça, nunca.'), 'centro', 'centro', 'centro', 'boi', PEDRO, 'boi', 'boi',
   { type: 'rest', name: 'Rede na Sombra', icon: 'rede', tag: 'Descansou, ganhou 60.' },
   'buraco', 'buraco', est('trio', 'Educandário', 'escola', 'Quem estuda cobra aluguel.'), 'fruta', 'fruta', 'fruta', 'cohab', est('dupla', 'Vaneide', 'calcinhaRoxa', 'Renda fina, aluguel grosso.'), 'cohab',
   { type: 'ride', name: 'Mototáxi', icon: 'moto', tag: `Pague ${RIDE_FEE} e desça onde quiser.` },
@@ -96,5 +99,6 @@ export const ICONS = {
   rede: svg(`<path stroke="#a9713f" stroke-width="4" d="M7 42V8M41 42V8"/><path fill="#f58b4c" d="M8 15q16 25 32 0-3 21-16 21T8 15z"/><path d="M14 24l2 9M24 28v8M34 24l-2 9M21 9h5l-5 6h5M31 4h4l-4 5h4"/>`),
   moto: svg(`<circle cx="11" cy="34" r="7" fill="#fff"/><circle cx="37" cy="34" r="7" fill="#fff"/><path fill="#ffd34d" d="M11 32 17 22h13l5 9-8 3h-9z"/><path fill="${k}" d="M12 19h12v4H14z"/><path d="M30 22 28 12h6M37 34 30 21"/>`),
   fofoca: svg(`<path fill="#fff" d="M4 7h27v17H16l-7 7v-7H4z"/><path fill="#ffd34d" d="M21 28h23v12h-4v5l-6-5H21z"/><path d="M10 13h15M10 18h9"/><path stroke-width="3.500" d="M28 34h.1M33 34h.1M38 34h.1"/>`),
+  pedro: svg(`<g transform="translate(24 47) scale(.26)" stroke-width="7">${pedroArt()}</g>`),
   latinha: svg(`<path fill="#d5dbe0" d="M15 7h18l3 5H12z"/><path fill="#16a3a0" d="M12 12h24v26H12z"/><path fill="#d5dbe0" d="M12 38h24l-3 5H15z"/><path fill="#fff3c4" d="M12 18h24v14H12z"/><path stroke="#2f9e44" stroke-width="3" d="M20 31V20M25 31V19M30 31V21"/><path stroke-width="1.500" d="M18.500 25h3M23.500 23h3M23.500 27h3M28.500 26h3"/><path stroke="#2f9e44" d="M25 20q-4-1-5-4M25 20q4-1 6-4"/><path fill="#fff" d="M21 5h6v3h-6z"/><path stroke="#fff" d="M15.500 14.500h6"/>`),
 };

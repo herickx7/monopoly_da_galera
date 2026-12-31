@@ -3,7 +3,7 @@ import * as THREE from './vendor/three.js';
 import { OrbitControls, RoomEnvironment } from './vendor/three.js';
 import { plainSkin } from './skin.js';
 import { TILES, ICONS, COLORS, MAX_LV } from './data.js';
-import { mat, add, bake, makeToken, makeSeated, makeHouse, makeSobrado, makeDie, NORMAL, makeStool, makeLamp, makeCoffee, cactus } from './models.js';
+import { mat, add, bake, makeToken, makeSeated, makeSkinToken, makeHouse, makeSobrado, makeDie, NORMAL, makeStool, makeLamp, makeCoffee, cactus } from './models.js';
 
 const H = 6.1, DEEP = 1.6, SIZE = H * 2, Q = Math.PI / 2;
 const small = Math.min(innerWidth, innerHeight) < 600;
@@ -70,7 +70,7 @@ const SLAB = { w: 400, f: 'Slab, Georgia, serif' }, SANS = { w: 700, f: 'Barlow,
 // q = de que lado a câmera está (0 a 3). Os textos são pintados sempre em pé pra quem olha.
 function paintBoard(x, S, icons, q) {
   const u = S / SIZE; x.textAlign = 'center'; x.textBaseline = 'middle';
-  x.fillStyle = '#1a120d'; x.fillRect(0, 0, S, S);
+  x.fillStyle = '#000000'; x.fillRect(0, 0, S, S);
   // miolo
   const m = DEEP * u, n = S - 2 * m, c = S / 2, g = x.createRadialGradient(c, c, 0, c, c, n * 0.72);
   g.addColorStop(0, '#1fd18a'); g.addColorStop(1, '#07935c'); x.fillStyle = g; x.fillRect(m, m, n, n);
@@ -90,7 +90,7 @@ function paintBoard(x, S, icons, q) {
   x.restore();
   // casas: desenho do lado de dentro (onde ficam as casinhas e o peão), texto do lado de fora
   TILES.forEach((t, i) => {
-    const p = spot(i), corner = i % 10 === 0, e = u * 0.018, turn = (p.side + 1 + q) % 4; // 0: perto, 1: esquerda, 2: longe, 3: direita
+    const p = spot(i), corner = i % 10 === 0, e = u * 0.028, turn = (p.side + 1 + q) % 4; // 0: perto, 1: esquerda, 2: longe, 3: direita
     const wide = !corner && turn % 2 === 1, w = (corner || wide ? DEEP : 1) * u, h = (corner || !wide ? DEEP : 1) * u;
     x.save(); x.translate((p.x + H) * u, (p.z + H) * u); x.rotate(-q * Q);
     const icon = (cx, cy, z) => { const im = icons[t.icon]; if (im.width) x.drawImage(im, (cx - z / 2) * u, (cy - z / 2) * u, z * u, z * u); };
@@ -149,6 +149,7 @@ export async function createScene(box, onTile) {
   const gl = r.getContext(), dbg = gl.getExtension('WEBGL_debug_renderer_info');
   const software = /swiftshader|llvmpipe|basic render|software/i.test(dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : '');
   const LEVELS = [{ px: small ? 1.6 : 1.5, sh: true }, { px: 1.1, sh: true }, { px: 0.9, sh: false }, { px: 0.65, sh: false }];
+  r.setClearColor('#ef9a63');
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(36, 1, 0.5, 260);
   const pm = new THREE.PMREMGenerator(r); scene.environment = pm.fromScene(new RoomEnvironment()).texture; scene.environmentIntensity = 0.32;
 
@@ -159,18 +160,18 @@ export async function createScene(box, onTile) {
 
   // mesa e tabuleiro
   const table = new THREE.Group(); scene.add(table);
-  const top = new THREE.MeshLambertMaterial({ map: wood('#e09a52', '#a85f27', 9) }), edge = new THREE.MeshLambertMaterial({ color: '#b3642a' });
+  const top = new THREE.MeshLambertMaterial({ map: wood('#2b2b30', '#08080a', 9) }), edge = new THREE.MeshLambertMaterial({ color: '#17171a' });
   add(table, new THREE.CylinderGeometry(9.4, 9.4, 0.5, 64), [edge, top, edge], [0, -0.58, 0]); add(table, new THREE.TorusGeometry(9.4, 0.25, 8, 64), edge, [0, -0.58, 0], [Q, 0, 0]);
   add(table, new THREE.CylinderGeometry(1.2, 2.2, 7, 24), edge, [0, -4.4, 0]);
-  add(table, new THREE.BoxGeometry(SIZE + 0.36, 0.3, SIZE + 0.36), new THREE.MeshLambertMaterial({ color: '#7a3514' }), [0, -0.17, 0]);
+  add(table, new THREE.BoxGeometry(SIZE + 0.36, 0.3, SIZE + 0.36), new THREE.MeshLambertMaterial({ color: '#0b0b0d' }), [0, -0.17, 0]);
   const res = Math.min(small ? 3072 : 4096, r.capabilities.maxTextureSize); let facing = 0, pen;
   const bt = canvas(res, res, (x) => { pen = x; paintBoard(x, res, icons, 0); }); bt.anisotropy = r.capabilities.getMaxAnisotropy();
   const face4 = (q) => { q = ((q % 4) + 4) % 4; if (q === facing) return; facing = q; paintBoard(pen, res, icons, q); bt.needsUpdate = true; wake(); };
   const face = add(table, new THREE.PlaneGeometry(SIZE, SIZE), new THREE.MeshLambertMaterial({ map: bt }), [0, 0, 0], [-Q, 0, 0]); face.castShadow = false;
-  const brass = new THREE.MeshLambertMaterial({ color: '#ffc533' });
+  const brass = new THREE.MeshLambertMaterial({ color: '#101013' });
   for (let i = 0; i < 4; i++) { const a = i * Q; add(table, new THREE.BoxGeometry(SIZE + 0.36, 0.05, 0.14), brass, [Math.sin(a) * (H + 0.09), 0, Math.cos(a) * (H + 0.09)], [0, a, 0]); }
   // baralho da fofoca
-  const back = canvas(256, 360, (x) => { x.fillStyle = '#5a2a8c'; x.fillRect(0, 0, 256, 360); x.strokeStyle = '#e6c27a'; x.lineWidth = 6; x.strokeRect(16, 16, 224, 328); x.fillStyle = '#f6ead0'; x.beginPath(); x.arc(128, 150, 78, 0, 7); x.fill(); if (icons.fofoca.width) x.drawImage(icons.fofoca, 73, 95, 110, 110); x.textAlign = 'center'; x.font = '400 40px Slab, serif'; x.fillText('FOFOCA', 128, 290); });
+  const back = canvas(256, 360, (x) => { x.fillStyle = '#5a2a8c'; x.fillRect(0, 0, 256, 360); x.strokeStyle = '#e6c27a'; x.lineWidth = 6; x.strokeRect(16, 16, 224, 328); x.fillStyle = '#f6ead0'; x.beginPath(); x.arc(128, 150, 78, 0, 7); x.fill(); if (icons.fofoca.width) x.drawImage(icons.fofoca, 73, 95, 110, 110); x.textAlign = 'center'; x.font = '400 40px Slab, serif'; x.font = '400 34px Slab, serif'; x.fillText('MATUTAGE', 128, 290); });
   const cardM = new THREE.MeshLambertMaterial({ color: '#fff6e0' }), deck = new THREE.Group(); deck.position.set(2.95, 0, -2.95); deck.rotation.y = -0.6; table.add(deck);
   for (let i = 0; i < 7; i++) add(deck, new THREE.BoxGeometry(1.1, 0.035, 1.55), i === 6 ? [cardM, cardM, new THREE.MeshLambertMaterial({ map: back }), cardM, cardM, cardM] : cardM, [rnd(-0.02, 0.02), 0.02 + i * 0.037, rnd(-0.02, 0.02)], [0, rnd(-0.03, 0.03), 0]);
   const lamp = makeLamp(); lamp.position.set(-7.7, -0.33, 3.9); table.add(lamp);
@@ -204,7 +205,21 @@ export async function createScene(box, onTile) {
   let portrait = false, far = 20, az = 0, flat = false;
   const tweens = new Set();
   const tween = (ms, f, ease = (t) => t) => new Promise((res) => { const t = { f, ms, ease, res, t0: performance.now() }; tweens.add(t); });
-  let dirty = 2, sharp = false, last = 0; const wake = (n = 2) => { dirty = Math.max(dirty, n); };
+  // A tela tem sempre o mesmo tamanho. Em aparelho fraco, o movimento é desenhado menor num quadro à parte e ampliado:
+  // trocar o tamanho da tela durante o jogo fazia piscar o fundo.
+  const FULL = Math.min(2, Math.max(1.5, devicePixelRatio)); let rt = null;
+  const flatCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), blit = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ depthTest: false, depthWrite: false })), blitScene = new THREE.Scene(); blit.frustumCulled = false; blitScene.add(blit);
+  function draw(full) {
+    clearView();
+    if (full || !rt) { r.setRenderTarget(null); r.render(scene, cam); return; }
+    r.setRenderTarget(rt); r.render(scene, cam); r.setRenderTarget(null); r.render(blitScene, flatCam);
+  }
+  function buffer() {
+    rt?.dispose(); rt = null; const px = Math.min(devicePixelRatio, LEVELS[level].px); if (px >= FULL) return;
+    rt = new THREE.WebGLRenderTarget(Math.round(box.clientWidth * px), Math.round(box.clientHeight * px), { type: THREE.HalfFloatType, samples: level < 2 ? 4 : 0 });
+    blit.material.map = rt.texture; blit.material.needsUpdate = true;
+  }
+  let level = 0, dirty = 2, sharp = false, last = 0; const wake = (n = 2) => { dirty = Math.max(dirty, n); };
   const inOut = (t) => t * t * (3 - 2 * t);
   let camTween = 0;
   // girou com o dedo ou o mouse: os textos acompanham o lado novo
@@ -233,13 +248,13 @@ export async function createScene(box, onTile) {
   const fence = new THREE.Vector3();
   const keepIn = () => { const t = ctl.target; fence.set(Math.min(H, Math.max(-H, t.x)), 0, Math.min(H, Math.max(-H, t.z))).sub(t); if (fence.lengthSq() > 1e-6) { t.add(fence); cam.position.add(fence); wake(); } };
   function resize() {
-    const w = box.clientWidth || innerWidth, h = box.clientHeight || innerHeight; r.setSize(w, h); cam.aspect = w / h; portrait = w / h < 0.9;
+    const w = box.clientWidth || innerWidth, h = box.clientHeight || innerHeight; r.setPixelRatio(FULL); r.setSize(w, h); buffer(); cam.aspect = w / h; portrait = w / h < 0.9;
     cam.fov = portrait ? 46 : 36; cam.updateProjectionMatrix(); wake();
-    const th = Math.tan((cam.fov * Math.PI) / 360); const bar = portrait ? 0 : 124; far = Math.max(portrait ? 0 : (7.05 / th) * (h / Math.max(200, h - bar)), 6.45 / (th * (portrait || w < 761 ? cam.aspect : Math.max(0.45, (w - 600) / h))) + (portrait ? 3 : 0)); ctl.maxDistance = far * 1.35; if (close) look(focus.x / 0.9, focus.z / 0.9, 1); else overview(1);
+    const th = Math.tan((cam.fov * Math.PI) / 360); const bar = portrait ? 0 : 172; far = Math.max(portrait ? 0 : (7.05 / th) * (h / Math.max(200, h - bar)), 6.45 / (th * (portrait || w < 761 ? cam.aspect : Math.max(0.45, (w - 600) / h))) + (portrait ? 3 : 0)); ctl.maxDistance = far * 1.35; if (close) look(focus.x / 0.9, focus.z / 0.9, 1); else overview(1);
   }
   addEventListener('resize', resize);
   let showing = false;
-  const frameHome = () => { wake(); const w = box.clientWidth, h = box.clientHeight; if (!showing) { if (portrait) cam.clearViewOffset(); else cam.setViewOffset(w, h, -Math.min(125, w * 0.095), -58, w, h); } else if (portrait) cam.setViewOffset(w, h, 0, h * 0.24, w, h); else cam.setViewOffset(w, h, -Math.min(w * 0.16, 230), 0, w, h); };
+  const frameHome = () => { wake(); const w = box.clientWidth, h = box.clientHeight; if (!showing) { if (portrait) cam.setViewOffset(w, h, 0, -24, w, h); else cam.setViewOffset(w, h, -Math.min(125, w * 0.095), 4, w, h); } else if (portrait) cam.setViewOffset(w, h, 0, h * 0.24, w, h); else cam.setViewOffset(w, h, -Math.min(w * 0.16, 230), 0, w, h); };
   addEventListener('resize', frameHome);
 
   /* ---- toque numa casa ---- */
@@ -257,10 +272,10 @@ export async function createScene(box, onTile) {
   const heading = (i) => Q - Math.floor(i / 10) * Q;
   function layout(list, currentId) {
     now = currentId; const at = {};
-    for (const [id, o] of pieces) if (!list.some((p) => p.id === id && !p.out && p.tok === o.userData.tok)) { scene.remove(o); pieces.delete(id); }
+    for (const [id, o] of pieces) if (!list.some((p) => p.id === id && !p.out && p.tok === o.userData.tok && (p.skin || null) === o.userData.skin)) { scene.remove(o); o.userData.free?.(); pieces.delete(id); }
     for (const p of list) if (!p.out) (at[p.pos] ||= []).push(p);
     for (const pos in at) at[pos].forEach((p, n) => {
-      let o = pieces.get(p.id); if (!o) { o = makeToken(p.tok); o.userData.tok = p.tok; scene.add(o); pieces.set(p.id, o); }
+      let o = pieces.get(p.id); if (!o) { o = p.skin ? makeSkinToken(p.tok, p.skin) : makeToken(p.tok); o.userData.tok = p.tok; o.userData.skin = p.skin || null; scene.add(o); pieces.set(p.id, o); }
       const solo = at[pos].length === 1, [a, b] = solo ? [+pos % 10 ? -0.42 : -0.25, 0] : SLOT[n], q = spot(+pos, a, b);
       o.position.set(q.x, 0, q.z); o.scale.setScalar(solo ? 0.86 : 0.58); o.rotation.y = heading(+pos);
     });
@@ -270,13 +285,13 @@ export async function createScene(box, onTile) {
   // aro no chão mostrando de quem é a vez
   const aura = new THREE.Mesh(new THREE.RingGeometry(0.47, 0.6, 32), new THREE.MeshBasicMaterial({ color: '#fff200', depthWrite: false })); aura.rotation.x = -Q; aura.visible = false; scene.add(aura);
   const halo = (o) => { aura.visible = !!o; if (o) { aura.position.set(o.position.x, 0.02, o.position.z); aura.scale.setScalar(o.scale.x); } };
-  function hop(id, to, ms = 230) {
+  function hop(id, to, ms = 430) {
     const o = pieces.get(id); if (!o) return Promise.resolve();
     const a = o.position.clone(), q = spot(to, to % 10 ? -0.42 : -0.25), r0 = o.rotation.y; let dr = heading(to) - r0; dr = Math.atan2(Math.sin(dr), Math.cos(dr));
     const s0 = o.scale.x;
     return tween(ms, (t) => { o.position.set(a.x + (q.x - a.x) * t, Math.sin(t * Math.PI) * 0.75, a.z + (q.z - a.z) * t); o.rotation.y = r0 + dr * t; o.scale.setScalar(s0 + (0.86 - s0) * t); halo(o); shadow(); });
   }
-  const follow = (i) => { if (close) lookAt(i, 900); else if (portrait) { const q = spot(i); fly(new THREE.Vector3(q.x * 0.7, 0, q.z * 0.7), far * 0.48, 0.42, az, 700); } };
+  const follow = (i) => { if (close) lookAt(i, 1500); else if (portrait) { const q = spot(i); fly(new THREE.Vector3(q.x * 0.7, 0, q.z * 0.7), far * 0.48, 0.42, az, 1400); } };
 
   const dice = [makeDie(), makeDie()]; dice.forEach((d, i) => { d.position.set(i ? 1.1 : -1.1, 0.41, 2.7); scene.add(d); });
   function roll(vals) {
@@ -286,8 +301,8 @@ export async function createScene(box, onTile) {
       const end = new THREE.Vector3((i ? 1 : -1) * rnd(0.8, 1.5), 0.41, rnd(2.3, 3.1)), start = new THREE.Vector3(end.x + rnd(3, 5), 0, end.z + rnd(4, 6)).applyAxisAngle(X, az); end.applyAxisAngle(X, az);
       const qf = new THREE.Quaternion().setFromAxisAngle(X, az + rnd(-0.7, 0.7)).multiply(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(...NORMAL[vals[i]]), X));
       const ax = new THREE.Vector3(rnd(-1, 1), rnd(-0.4, 0.4), rnd(-1, 1)).normalize(), sp = new THREE.Quaternion();
-      return tween(1250 + i * 120, (t) => {
-        const e = 1 - (1 - t) ** 3; d.position.lerpVectors(start, end, e); d.position.y = 0.41 + Math.abs(Math.cos(t * Math.PI * 3.5)) * 3 * (1 - t) ** 2.2;
+      return tween(2100 + i * 180, (t) => {
+        const e = 1 - (1 - t) ** 3; d.position.lerpVectors(start, end, e); d.position.y = 0.41 + Math.abs(Math.cos(t * Math.PI * 3.5)) * 3.2 * (1 - t) ** 2.2;
         d.quaternion.copy(sp.setFromAxisAngle(ax, (1 - t) ** 2 * 17)).multiply(qf); shadow();
       });
     }));
@@ -296,14 +311,14 @@ export async function createScene(box, onTile) {
 
   const pawnTex = canvas(256, 410, (x) => { x.fillStyle = 'rgba(20,10,6,.62)'; x.fillRect(0, 0, 256, 410); x.translate(128, 235); x.rotate(-0.5); x.strokeStyle = x.fillStyle = '#ffd9a0'; x.lineWidth = 6; x.strokeRect(-116, -36, 232, 72); x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '400 42px Slab, serif'; x.fillText('PENHOR', 0, 2); });
   const models = {}, model = (lv, t) => (models[lv + t.group] ||= lv === MAX_LV ? makeSobrado(t.color) : makeHouse(t.color)).clone();
-  const flagGeo = new THREE.BoxGeometry(0.9, 0.09, 0.13), tileGeo = new THREE.PlaneGeometry(0.97, 1.57), colorM = COLORS.map((c) => new THREE.MeshLambertMaterial({ color: c }));
+  const flagGeo = new THREE.BoxGeometry(0.95, 0.24, 0.4), tileGeo = new THREE.PlaneGeometry(0.97, 1.57), colorM = COLORS.map((c) => new THREE.MeshLambertMaterial({ color: c }));
   const pawnM = new THREE.MeshLambertMaterial({ map: pawnTex, transparent: true });
   function sync(own, tokOf) {
     const sig = JSON.stringify(own); if (sig === built) return; built = sig;
     dyn.clear();
     for (const k in own) {
       const i = +k, o = own[k], t = TILES[i], rot = -(Math.floor(i / 10) + 1) * Q, put = (g, out, along, y = 0) => { const q = spot(i, out, along); g.position.set(q.x, y, q.z); g.rotation.y = rot; dyn.add(g); return g; };
-      const f = new THREE.Mesh(flagGeo, colorM[tokOf(o.o)]); f.castShadow = true; put(f, 0.9, 0, 0.06);
+      const f = new THREE.Mesh(flagGeo, colorM[tokOf(o.o)]); f.castShadow = true; put(f, 1.01, 0, 0.07);
       if (o.pawn) { const w = new THREE.Group(); add(w, tileGeo, pawnM, [0, 0.008, 0], [-Q, 0, 0]).castShadow = false; put(w, 0, 0); }
       if (o.lv === MAX_LV) put(model(MAX_LV, t), -0.62, 0); else for (let n = 0; n < o.lv; n++) put(model(1, t), -0.62, (n - (o.lv - 1) / 2) * 0.3);
     }
@@ -340,7 +355,7 @@ export async function createScene(box, onTile) {
   const cheer = (id) => { const o = seats.get(id); if (o) tween(650, (t) => { o.userData.body.position.y = Math.abs(Math.sin(t * Math.PI * 2)) * 0.9 * (1 - t); }); };
   // de perto, some quem ficaria entre a câmera e o tabuleiro
   const head = new THREE.Vector3();
-  function clearView() { for (const o of seats.values()) { head.copy(o.position); head.y += 3.4; o.visible = cam.position.y > 16 || cam.position.distanceTo(head) > 7.5; } }
+  function clearView() { for (const o of seats.values()) { head.copy(o.position); head.y += 3.4; o.visible = cam.position.y > 16 || cam.position.distanceTo(head) > 11; } }
 
   // destaque de casas
   const glowM = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.45, depthWrite: false }), marks = new THREE.Group(); scene.add(marks); let marked = '';
@@ -351,8 +366,8 @@ export async function createScene(box, onTile) {
 
   /* ---- laço: só desenha quando algo muda ---- */
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let level = 0, prev = 0, run = 0, sum = 0, before = 0, locked = false;
-  function quality(n) { level = n; sharp = false; r.setPixelRatio(Math.min(devicePixelRatio, LEVELS[n].px)); key.castShadow = LEVELS[n].sh; resize(); shadow(); }
+  let prev = 0, run = 0, sum = 0, before = 0, locked = false;
+  function quality(n) { level = n; sharp = false; key.castShadow = LEVELS[n].sh; resize(); shadow(); }
   // Mede os quadros durante as animações e baixa a resolução se o aparelho não acompanhar.
   function measure(dt) {
     if (locked || dt > 400) return;
@@ -370,16 +385,16 @@ export async function createScene(box, onTile) {
     if (dirty <= 0) {
       prev = 0;
       // Parou de mexer: desenha um único quadro em resolução máxima. Nítido e sem custo contínuo.
-      if (!sharp && time - last > 90) { sharp = true; r.setPixelRatio(Math.min(2, Math.max(1.5, devicePixelRatio))); clearView(); r.render(scene, cam); }
+      if (!sharp && time - last > 90) { sharp = true; draw(true); }
       return;
     }
-    if (sharp) { sharp = false; r.setPixelRatio(Math.min(devicePixelRatio, LEVELS[level].px)); }
+    sharp = false;
     last = time;
     dirty--; if (prev) measure(time - prev); prev = time;
     if (level && r.shadowMap.needsUpdate && tweens.size && (skip = !skip)) r.shadowMap.needsUpdate = false;
-    clearView(); r.render(scene, cam);
+    draw(false);
   }
-  cam.position.set(0, 14, 15); addEventListener('resize', () => arrange()); quality(software ? 2 : 0); arrange(); r.compile(scene, cam);
+  cam.position.set(0, 14, 15); addEventListener('resize', () => { arrange(); r.shadowMap.needsUpdate = true; draw(true); }); quality(software ? 2 : 0); arrange(); r.compile(scene, cam);
   shadow(); requestAnimationFrame(tick);
   return {
     software, sit, cheer, layout, hop, follow, roll, restDice, sync, pop, mark, overview,

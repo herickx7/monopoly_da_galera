@@ -133,21 +133,29 @@ function skinBox(geos, u, v, w, h, d, x, y, z, grow, rot = 0) {
   if (rot) { g.translate(0, -h / 2, 0); g.rotateX(rot); g.translate(0, h / 2, 0); }
   g.translate(x, y, z); geos.push(g);
 }
-// k = tamanho de um pixel da skin. O boneco olha pra +z, com o assento na altura 0.
-export function makeSeated(skin, k = 0.34) {
+// Boneco de blocos com a skin. pose 'sit' senta na mesa (assento na altura 0); 'stand' é a peça do tabuleiro.
+function figure(skin, k, pose) {
   const out = new THREE.Group(), tex = new THREE.CanvasTexture(skin.canvas), aw = skin.slim ? 3 : 4, ax = 4 + aw / 2;
+  const [hr, a1, a2, l1, l2, down] = pose === 'sit' ? [0.16, -1.42, -1.42, -Q, -Q, 10] : [0, 0.35, -0.35, -0.22, 0.22, 0];
   tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false;
   const layer = (grow, head, p, m) => {
     const l = [];
-    skinBox(l, ...p[0], 8, 8, 8, 0, 28, 0, head, 0.16); skinBox(l, ...p[1], 8, 12, 4, 0, 18, 0, grow);
-    skinBox(l, ...p[2], aw, 12, 4, -ax, 18, 0, grow, -1.42); skinBox(l, ...p[3], aw, 12, 4, ax, 18, 0, grow, -1.42);
-    skinBox(l, ...p[4], 4, 12, 4, -2.05, 6, 0, grow, -Q); skinBox(l, ...p[5], 4, 12, 4, 2.05, 6, 0, grow, -Q);
-    const mesh = new THREE.Mesh(mergeGeometries(l), m); mesh.scale.setScalar(k); mesh.position.y = -10 * k; out.add(mesh);
+    skinBox(l, ...p[0], 8, 8, 8, 0, 28, 0, head, hr); skinBox(l, ...p[1], 8, 12, 4, 0, 18, 0, grow);
+    skinBox(l, ...p[2], aw, 12, 4, -ax, 18, 0, grow, a1); skinBox(l, ...p[3], aw, 12, 4, ax, 18, 0, grow, a2);
+    skinBox(l, ...p[4], 4, 12, 4, -2.05, 6, 0, grow, l1); skinBox(l, ...p[5], 4, 12, 4, 2.05, 6, 0, grow, l2);
+    const mesh = new THREE.Mesh(mergeGeometries(l), m); mesh.scale.setScalar(k); mesh.position.y = -down * k; out.add(mesh);
   };
   layer(0, 0, [[0, 0], [16, 16], [40, 16], [32, 48], [0, 16], [16, 48]], new THREE.MeshLambertMaterial({ map: tex }));
   layer(0.25, 0.5, [[32, 0], [16, 32], [40, 32], [48, 48], [0, 32], [0, 48]], new THREE.MeshLambertMaterial({ map: tex, alphaTest: 0.5, side: THREE.DoubleSide }));
   out.userData.free = () => { tex.dispose(); out.children.forEach((o) => { o.geometry.dispose(); o.material.dispose(); }); };
   return out;
+}
+export const makeSeated = (skin, k) => figure(skin, k, 'sit');
+export function makeSkinToken(i, skin) {
+  const g = new THREE.Group(), c = mat(COLORS[i], 0.32, 0.1);
+  add(g, cyl(0.42, 0.45, 0.08, 40), c, [0, 0.04, 0]); add(g, ring(0.425, 0.02), BRASS, [0, 0.08, 0], [Q, 0, 0]);
+  const out = bake(g), man = figure(skin, 0.034, 'stand'); man.position.y = 0.08; man.rotation.y = Q;
+  man.children.forEach((m) => { m.castShadow = true; }); out.add(man); out.userData.free = man.userData.free; return out;
 }
 export function makeToken(i) {
   const g = new THREE.Group(), c = mat(COLORS[i], 0.32, 0.1);
