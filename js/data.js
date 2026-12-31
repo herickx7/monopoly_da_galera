@@ -1,0 +1,90 @@
+// Tudo que dá pra personalizar sem mexer nas regras: casas, preços, cartas e ícones.
+export const GAME = 'Patrão do Vale';
+export const START_CASH = 1200;
+export const LAP_BONUS = 150;
+export const MUD = 6;
+export const MUD_FEE = 50;
+export const RIDE_FEE = 30;
+
+export const TOKENS = ['🛵', '🐐', '🌵', '🥥', '🎸', '🛶'];
+export const COLORS = ['#e4423f', '#2b8fd6', '#2fa866', '#f2b01e', '#a35be0', '#f57fb0'];
+export const LEVELS = ['Terreno', 'Puxadinho', 'Laje', 'Sobrado'];
+
+const lot = (name, price, group, icon, tag) => ({
+  type: 'lot', name, price, group, icon, tag,
+  rent: Math.round(price * 0.13), up: Math.round(price * 0.06) * 10,
+});
+const est = (name, icon, tag) => ({ type: 'est', name, price: 150, icon, tag });
+
+// 24 casas, no sentido horário a partir do canto superior esquerdo.
+export const TILES = [
+  { type: 'start', name: 'Feira', icon: 'feira', tag: `Passou por aqui, ganhou ${LAP_BONUS}.` },
+  lot('Centro', 60, 0, 'centro', 'Um poste, um banco e muita história.'),
+  { type: 'card', name: 'Fofoca', icon: 'fofoca', tag: 'Ouviu na calçada? Agora aguente.' },
+  lot('Alto São Francisco', 80, 0, 'alto', 'Subida é treino grátis de perna.'),
+  est('Bambam', 'calcinhaRosa', 'Varal sempre animado.'),
+  lot('Janduís', 110, 1, 'janduis', 'Aqui até o cacto pede sombra.'),
+  { type: 'mud', name: 'Atoleiro', icon: 'atoleiro', tag: 'Choveu, atolou. Boa sorte.' },
+  lot('Parati', 130, 1, 'parati', 'O barquinho tá pago. A casa, não.'),
+  est('Chafariz', 'chafariz', 'Água pra todo mundo. De graça, nunca.'),
+  lot('Boichoco', 160, 2, 'boi', 'O boi é quem manda na rua.'),
+  { type: 'card', name: 'Fofoca', icon: 'fofoca', tag: 'Ouviu na calçada? Agora aguente.' },
+  lot("Buraco D'Água", 190, 2, 'buraco', 'Terreno com piscina natural no asfalto.'),
+  { type: 'rest', name: 'Rede na Sombra', icon: 'rede', tag: 'Descansou, ganhou 60.' },
+  lot('Frutilândia', 230, 3, 'fruta', 'Cheiro de manga e dinheiro.'),
+  est('Educandário', 'escola', 'Quem estuda cobra aluguel.'),
+  lot('Cohab', 260, 3, 'cohab', 'Casa igual, vizinho diferente.'),
+  { type: 'party', name: 'Festa', icon: 'festa', tag: 'Cada jogador te paga 25 de ingresso.' },
+  est('Vaneide', 'calcinhaRoxa', 'Renda fina, aluguel grosso.'),
+  { type: 'ride', name: 'Mototáxi', icon: 'moto', tag: `Pague ${RIDE_FEE} e desça onde quiser.` },
+  lot('Dom Eliseu', 320, 4, 'dom', 'Portão eletrônico e carro na garagem.'),
+  { type: 'card', name: 'Fofoca', icon: 'fofoca', tag: 'Ouviu na calçada? Agora aguente.' },
+  est('Josivan Solar', 'sol', 'Aqui o sol trabalha de carteira assinada.'),
+  lot('Green Valley', 380, 4, 'green', 'Se perguntou o preço, não é pra você.'),
+  { type: 'tax', name: 'Boleto', icon: 'boleto', amount: 100, tag: 'Venceu ontem. Pague 100.' },
+];
+
+export const CARDS = [
+  { x: 'Choveu forte, teu quintal virou piscina e tu cobrou entrada.', cash: 80 },
+  { x: 'Vendeu dindin o verão inteiro.', cash: 60 },
+  { x: 'Bateu o bingo com uma pedra só.', cash: 120 },
+  { x: 'Rifou uma galinha e ela era tua mesmo.', cash: 70 },
+  { x: 'Teu primo pediu emprestado "só até sexta".', cash: -60 },
+  { x: 'A moto quebrou no meio da ponte.', cash: -90 },
+  { x: 'Esqueceu a bomba do poço ligada a noite toda.', cash: -50 },
+  { x: 'É teu aniversário! Cada jogador te dá 30.', each: 30 },
+  { x: 'Esqueceu a chave em casa. Volte 3 casas.', move: -3 },
+  { x: 'Pegou carona numa carroceria. Ande 4 casas.', move: 4 },
+  { x: 'Faltou coentro no feijão. Corra pra Feira.', goto: 0 },
+  { x: 'Foi tirar foto na frente das mansões. Vá ao Green Valley.', goto: 22 },
+  { x: 'Confiou no atalho de barro. Vá direto pro Atoleiro.', mud: true },
+  { x: 'O pedreiro voltou! Pague 40 por melhoria construída.', repair: 40 },
+];
+
+const k = '#1b1420';
+const svg = (d) => `<svg viewBox="0 0 48 48" fill="none" stroke="${k}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">${d}</svg>`;
+const panty = (c) => svg(`<path fill="${c}" d="M6 14h36l-2 8c-8 1-12 6-12 14h-8c0-8-4-13-12-14z"/><path d="M7 18h34"/><path fill="#fff" d="m24 18-5-3v6zm0 0 5-3v6z"/>`);
+export const ICONS = {
+  centro: svg(`<path d="M14 42V14"/><path fill="#ffd34d" d="M9 8h10l-2 7h-6z"/><path fill="#a9713f" d="M22 27h20v4H22zM22 34h20v3H22z"/><path d="M25 37v5M39 37v5M6 42h38"/><path d="m27 27 3-6 3 6" />`),
+  alto: svg(`<path fill="#6aa35a" d="M3 42c6-14 12-20 21-20s15 6 21 20z"/><path fill="#fff" d="M17 24v-8l7-6 7 6v8z"/><path d="M24 10V4M21.5 6.500h5"/><path fill="${k}" d="M22 24v-5h4v5z"/><path d="M24 24c-6 6 5 9-3 18" stroke-dasharray="3 3"/>`),
+  janduis: svg(`<circle cx="37" cy="11" r="5" fill="#f58b4c"/><path fill="#4fa35c" d="M20 42V12a4 4 0 0 1 8 0v30z"/><path fill="#4fa35c" d="M20 32h-6a4 4 0 0 1-4-4v-7h5v5h5zM28 27h5v-6h5v7a4 4 0 0 1-4 4h-6z"/><path d="M5 42h38M24 14v3M24 22v3M24 31v3"/>`),
+  parati: svg(`<path fill="#fff" d="M23 6v22H9z"/><path fill="#e4423f" d="M27 11v17h11z"/><path fill="#a9713f" d="M6 31h36l-5 8H12z"/><path d="M25 5v26M4 43q5-4 10 0t10 0 10 0 10 0"/>`),
+  boi: svg(`<path fill="#fff" d="M13 14C7 15 4 11 5 5c3 4 6 4 10 5zM35 14c6 1 9-3 8-9-3 4-6 4-10 5z"/><path fill="#a9713f" d="M13 11h22l-1 17-4 6H18l-4-6z"/><path fill="#a9713f" d="m13 17-7 3 7 4zM35 17l7 3-7 4z"/><path fill="#f2c3b4" d="M16 31h16v6q-8 7-16 0z"/><path d="M19 20v2M29 20v2M21 36v1M27 36v1"/>`),
+  buraco: svg(`<path fill="#8b8790" d="M3 24h42v17H3z"/><ellipse cx="24" cy="32" rx="15" ry="6" fill="#2b8fd6"/><path d="M15 32q4-3 8 0t8 0"/><path fill="#ffd34d" d="M22 20a5 5 0 0 1 9 0q3 0 4 2-2 3-4 3-2 6-9 4-5-1-6-7 4 1 6-2z"/><path d="M28 19v.5"/><path d="M8 28l3-2M37 27l3 2"/>`),
+  fruta: svg(`<path fill="#f2b01e" d="M8 27c0-10 9-15 16-12s7 14 1 20-17 3-17-8z"/><path fill="#e4423f" d="M27 33c0-7 5-10 9-9s7 5 5 11-7 7-10 5-4-4-4-7z"/><path d="M22 15c0-4 2-7 5-9M36 24c0-3 1-4 3-6"/><path fill="#4fa35c" d="M26 8c5-4 10-3 13 0-4 4-9 4-13 0z"/>`),
+  cohab: svg(`<path fill="#fff" d="M3 25h14v15H3zM17 25h14v15H17zM31 25h14v15H31z"/><path fill="#e4423f" d="m2 25 8-9 7 9zM17 25l7-9 7 9zM31 25l7-9 8 9z"/><path fill="#2b8fd6" d="M8 40v-9h4v9zM22 40v-9h4v9zM36 40v-9h4v9z"/><path d="M2 42h44"/>`),
+  dom: svg(`<path fill="#fff" d="M5 20h26v21H5z"/><path fill="#5b4a8a" d="M3 14h31v6H3z"/><path fill="#8fd6ee" d="M10 25h16v7H10z"/><path fill="#c9c4d4" d="M31 27h12v14H31z"/><path d="M31 32h12M31 36h12M2 42h44"/><path fill="#ffd34d" d="m38 8 2 4 4 .5-3 3 1 4.500-4-2-4 2 1-4.500-3-3 4-.5z"/>`),
+  green: svg(`<path fill="#ffd34d" d="m12 12 5 4 7-9 7 9 5-4-2 10H14z"/><path fill="#fff" d="M8 26h32v14H8z"/><path fill="#3f9e63" d="M5 26 24 19l19 7z"/><path d="M14 27v13M20 27v13M28 27v13M34 27v13"/><path fill="${k}" d="M22.500 40v-7h3v7z"/><path stroke="#2fa866" stroke-width="4" d="M3 42h42"/>`),
+  calcinhaRosa: panty('#f57fb0'),
+  calcinhaRoxa: panty('#a35be0'),
+  chafariz: svg(`<path stroke="#2b8fd6" stroke-width="3" d="M24 26V9M24 10c-8-4-13 2-13 11M24 10c8-4 13 2 13 11M24 15c-4-1-6 2-6 7M24 15c4-1 6 2 6 7"/><path fill="#8fd6ee" d="M7 26h34l-5 9H12z"/><path fill="#c9c4d4" d="M20 35h8v5h-8z"/><path d="M13 42h22"/>`),
+  escola: svg(`<path fill="#ffd34d" d="M6 22h36v19H6z"/><path fill="#e4423f" d="m24 8 13 14H11z"/><circle cx="24" cy="18" r="3" fill="#fff"/><path fill="#fff" d="M10 27h6v6h-6zM32 27h6v6h-6z"/><path fill="#2b8fd6" d="M20 41V29h8v12z"/><path d="M24 8V3h6v3h-6"/>`),
+  sol: svg(`<circle cx="24" cy="24" r="10" fill="#ffc21a"/><path stroke-width="3" d="M24 4v5M24 39v5M4 24h5M39 24h5M10 10l3.500 3.500M34.500 34.500 38 38M38 10l-3.500 3.500M13.500 34.500 10 38"/><path fill="${k}" d="M16 21h7v3q-3.500 3-7 0zM25 21h7v3q-3.500 3-7 0z"/><path d="M20 29q4 3 8 0"/>`),
+  feira: svg(`<path fill="#fff" d="M6 10h36l3 11H3z"/><path fill="#e4423f" d="M12 10h6l-1 11H9zM24 10h6l2 11h-8zM36 10h6l3 11h-6z"/><path d="M8 21v21M40 21v21"/><path fill="#a9713f" d="M8 31h32v7H8z"/><circle cx="15" cy="29" r="3" fill="#f58b4c"/><circle cx="22" cy="29" r="3" fill="#4fa35c"/><circle cx="29" cy="29" r="3" fill="#ffd34d"/>`),
+  atoleiro: svg(`<path fill="#8a5a33" d="M3 34q6-6 13-3t15-1 14 4q-3 9-21 9T3 34z"/><path fill="#2b8fd6" d="M12 28 9 19h7l5-7h11l3 8 6 2-3 8z"/><path fill="#fff" d="m19 19 4-5h7l2 5z"/><path d="M12 38h5M28 39h7"/>`),
+  rede: svg(`<path stroke="#a9713f" stroke-width="4" d="M7 42V8M41 42V8"/><path fill="#f58b4c" d="M8 15q16 25 32 0-3 21-16 21T8 15z"/><path d="M14 24l2 9M24 28v8M34 24l-2 9M21 9h5l-5 6h5M31 4h4l-4 5h4"/>`),
+  moto: svg(`<circle cx="11" cy="34" r="7" fill="#fff"/><circle cx="37" cy="34" r="7" fill="#fff"/><path fill="#ffd34d" d="M11 32 17 22h13l5 9-8 3h-9z"/><path fill="${k}" d="M12 19h12v4H14z"/><path d="M30 22 28 12h6M37 34 30 21"/>`),
+  fofoca: svg(`<path fill="#fff" d="M4 7h27v17H16l-7 7v-7H4z"/><path fill="#ffd34d" d="M21 28h23v12h-4v5l-6-5H21z"/><path d="M10 13h15M10 18h9"/><path stroke-width="3.500" d="M28 34h.1M33 34h.1M38 34h.1"/>`),
+  festa: svg(`<path d="M3 9q21 12 42 0"/><path fill="#e4423f" d="m7 11 7 3-5 7z"/><path fill="#ffd34d" d="m18 14.500 8 .5-4 8z"/><path fill="#2b8fd6" d="m30 14.500 8-2.500-2 8z"/><path fill="#f58b4c" d="M24 25q9 8 3 16h-7q-6-8 4-16z"/><path d="m13 43 22-4M13 39l22 4"/>`),
+  boleto: svg(`<path fill="#fff" d="M9 4h30v40l-5-4-5 4-5-4-5 4-5-4-5 4z"/><path d="M15 11h18M15 17h11"/><path stroke-width="3" d="M15 24v9M20 24v9M28 24v9M33 24v9"/><path stroke-width="1.500" d="M24 24v9"/>`),
+};

@@ -1,0 +1,70 @@
+// Duas formas de jogar: online (Firebase) ou todos no mesmo aparelho.
+import { act, newRoom } from './engine.js';
+import { firebaseConfig } from './config.js';
+
+export const hasFirebase = Boolean(firebaseConfig.apiKey && firebaseConfig.databaseURL);
+const V = '10.12.2', CDN = `https://www.gstatic.com/firebasejs/${V}`;
+let fb;
+
+async function connect() {
+  if (fb) return fb;
+  const [{ initializeApp }, A, D] = await Promise.all([
+    import(`${CDN}/firebase-app.js`), import(`${CDN}/firebase-auth.js`), import(`${CDN}/firebase-database.js`),
+  ]);
+  const app = initializeApp(firebaseConfig);
+  const { user } = await A.signInAnonymously(A.getAuth(app));
+  fb = { D, db: D.getDatabase(app), uid: user.uid };
+  return fb;
+}
+
+const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (n) => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[n % 31]).join('');
+
+export async function openOnline({ code, name, onState, onPresence, onLink }) {
+  const { D, db, uid } = await connect();
+  const creating = !code;
+  code = creating ? newCode() : code.trim().toUpperCase();
+  if (!/^[A-Z0-9]{6}$/.test(code)) throw new Error('O código tem 6 letras ou números.');
+  const at = (p) => D.ref(db, `rooms/${code}/${p}`);
+
+  if (creating) await D.set(at('state'), JSON.stringify(act(newRoom(uid), uid, { t: 'join', name })));
+  else {
+    const raw = (await D.get(at('state'))).val();
+    if (!raw) throw new Error('Não achei essa sala. Confere o código?');
+    const s = JSON.parse(raw), inside = s.players.some((p) => p.id === uid);
+    if (!inside && s.phase !== 'lobby') throw new Error('Essa partida já começou.');
+    if (!inside && s.players.length >= 6) throw new Error('A sala já está cheia (6 jogadores).');
+  }
+
+  // A transação garante que duas jogadas ao mesmo tempo não se atropelem.
+  const send = async (a) => {
+    const r = await D.runTransaction(at('state'), (raw) => {
+      if (raw === null) return raw;
+      const nextState = act(JSON.parse(raw), uid, a);
+      return nextState ? JSON.stringify(nextState) : undefined;
+    }, { applyLocally: false });
+    return r.committed;
+  };
+
+  const offs = [
+    D.onValue(at('state'), (v) => { if (v.val()) onState(JSON.parse(v.val())); }),
+    D.onValue(at('on'), (v) => onPresence(v.val() || {})),
+    D.onValue(D.ref(db, '.info/connected'), async (v) => {
+      onLink(v.val() === true);
+      if (v.val() !== true) return;
+      await D.onDisconnect(at(`on/${uid}`)).remove();
+      D.set(at(`on/${uid}`), true);
+    }),
+  ];
+  if (!creating) {
+    const s = JSON.parse((await D.get(at('state'))).val());
+    if (s.phase === 'lobby') await send({ t: 'join', name });
+  }
+  return { code, uid, send, close() { offs.forEach((f) => f()); D.remove(at(`on/${uid}`)); } };
+}
+
+export function openLocal({ onState }) {
+  let s = newRoom('L1');
+  const push = (n) => { if (!n) return false; s = n; onState(s); return true; };
+  push(act(act(s, 'L1', { t: 'join', name: 'Jogador 1' }), 'L2', { t: 'join', name: 'Jogador 2' }));
+  return { local: true, send: async (a, as) => push(act(s, as, a)), close() {} };
+}

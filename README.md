@@ -1,0 +1,57 @@
+# Patrão do Vale
+
+Jogo de tabuleiro online, de 2 a 6 jogadores, com os bairros de Assú. HTML, CSS e JavaScript puros, sem build, com Firebase Realtime Database.
+
+## 1. Firebase (uma vez só)
+
+As chaves já estão em `js/config.js`. No [console do Firebase](https://console.firebase.google.com), no projeto `monopoly-2a657`:
+
+1. **Authentication > Sign-in method**: ative **Anônimo**. Ninguém precisa de cadastro, mas o banco só aceita quem passou por aqui.
+2. **Realtime Database > Regras**: apague o que tiver, cole o conteúdo de `database.rules.json` e clique em **Publicar**.
+
+Sem esses dois passos, o botão "Criar sala" dá erro de conexão.
+
+## 2. GitHub
+
+Dentro da pasta do projeto:
+
+```bash
+git init
+git add .
+git commit -m "Patrão do Vale"
+git branch -M main
+git remote add origin https://github.com/SEU_USUARIO/patrao-do-vale.git
+git push -u origin main
+```
+
+## 3. Vercel
+
+**Add New > Project**, importe o repositório, deixe o Framework Preset em **Other**, sem comando de build, e clique em **Deploy**. Cada push publica de novo.
+
+## Rodar no PC
+
+Abrir o `index.html` com dois cliques não funciona, porque o navegador bloqueia módulos. Use:
+
+```bash
+npx serve
+```
+
+## Personalizar
+
+Tudo fica em `js/data.js`: nomes, frases, preços, cartas de fofoca (`CARDS`) e ícones (`ICONS`). Mantenha 24 casas e dois bairros por grupo.
+
+`npm test` põe robôs pra jogar 1.300 partidas e confere as regras.
+
+## Arquivos
+
+| Arquivo | O que faz |
+|---|---|
+| `js/data.js` | Casas, cartas, preços e ícones |
+| `js/engine.js` | Regras do jogo |
+| `js/net.js` | Salas online e modo local |
+| `js/ui.js` | Telas, animações e som |
+| `database.rules.json` | Regras de acesso do banco |
+
+## Limite conhecido
+
+Os dados são sorteados no navegador de quem joga e o banco não confere as regras. Entre amigos funciona bem. Pra abrir ao público, as jogadas precisam passar por um servidor.

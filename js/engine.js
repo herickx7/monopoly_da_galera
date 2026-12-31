@@ -1,0 +1,275 @@
+// Regras do jogo. Função pura: act(estado, jogador, ação) -> novo estado, ou null se a jogada não vale.
+import { TILES, CARDS, START_CASH, LAP_BONUS, MUD, MUD_FEE, RIDE_FEE, TOKENS, COLORS } from './data.js';
+
+const N = TILES.length;
+export const newRoom = (hostId) => ({
+  seq: 0, phase: 'lobby', host: hostId, max: 0, round: 1, players: [], turn: 0, step: 'roll',
+  dice: [1, 1], again: false, streak: 0, own: {}, deck: [], debt: null, trade: null, winner: null, log: [], ev: [],
+});
+
+export const byId = (s, id) => s.players.find((p) => p.id === id);
+export const current = (s) => s.players[s.turn];
+export const ownedBy = (s, id) => Object.keys(s.own).map(Number).filter((i) => s.own[i].o === id).sort((a, b) => a - b);
+export const partner = (i) => TILES.findIndex((t, j) => j !== i && t.type === 'lot' && t.group === TILES[i].group);
+export const hasPair = (s, i) => TILES[i].type === 'lot' && !!s.own[partner(i)] && s.own[i]?.o === s.own[partner(i)].o;
+export const pawnValue = (i) => TILES[i].price / 2;
+export const redeemCost = (i) => Math.round(TILES[i].price * 0.6);
+
+export function rentAt(i, lv, pair) {
+  const r = TILES[i].rent;
+  return lv ? r * [0, 5, 11, 18][lv] : pair ? r * 2 : r;
+}
+export function rentOf(s, i) {
+  const o = s.own[i];
+  if (!o || o.pawn) return 0;
+  if (TILES[i].type === 'est') {
+    const count = ownedBy(s, o.o).filter((j) => TILES[j].type === 'est').length;
+    return (s.dice[0] + s.dice[1]) * 5 * count;
+  }
+  return rentAt(i, o.lv, hasPair(s, i));
+}
+export function worth(s, id) {
+  return byId(s, id).cash + ownedBy(s, id).reduce((sum, i) => {
+    const o = s.own[i];
+    return sum + (o.pawn ? pawnValue(i) : TILES[i].price) + (o.lv ? o.lv * TILES[i].up : 0);
+  }, 0);
+}
+const locked = (s, i) => TILES[i].type === 'lot' && (s.own[i].lv > 0 || (hasPair(s, i) && s.own[partner(i)].lv > 0));
+export const tradable = (s, id) => ownedBy(s, id).filter((i) => !locked(s, i));
+
+// O que dá pra fazer com uma propriedade tua agora (a interface usa isto pra montar os botões).
+export function options(s, id, i) {
+  const o = s.own[i], p = byId(s, id);
+  if (!o || o.o !== id || s.phase !== 'play' || current(s).id !== id) return {};
+  const t = TILES[i], pal = t.type === 'lot' ? s.own[partner(i)] : null;
+  return {
+    up: t.type === 'lot' && s.step !== 'debt' && hasPair(s, i) && !o.pawn && !pal.pawn && o.lv < 3 && o.lv <= pal.lv && p.cash >= t.up,
+    down: o.lv > 0 && o.lv >= pal?.lv,
+    pawn: !o.pawn && !locked(s, i),
+    redeem: o.pawn && s.step !== 'debt' && p.cash >= redeemCost(i),
+  };
+}
+
+const log = (s, m) => { s.log.push(m); if (s.log.length > 40) s.log.shift(); };
+const cash = (s, p, d) => { if (d) { p.cash += d; s.ev.push({ t: 'cash', p: p.id, d }); } };
+const alive = (s) => s.players.filter((p) => !p.out);
+const shuffle = (a, rnd) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const settle = (s) => { s.step = s.again && !current(s).stuck ? 'roll' : 'end'; };
+
+function pay(s, p, amt, to, why) {
+  log(s, `${p.name} deve ${amt} ${why}.`);
+  if (p.cash >= amt) { cash(s, p, -amt); if (to) cash(s, byId(s, to), amt); } else { s.debt = { amt, to: to || null }; s.step = 'debt'; }
+}
+function collect(s, p, amt) {
+  let sum = 0;
+  for (const q of alive(s)) if (q !== p) { const d = Math.min(q.cash, amt); cash(s, q, -d); sum += d; }
+  cash(s, p, sum);
+}
+function move(s, p, n) {
+  const from = p.pos, raw = from + n;
+  p.pos = ((raw % N) + N) % N;
+  s.ev.push({ t: 'move', p: p.id, from, n });
+  if (raw >= N) { cash(s, p, LAP_BONUS); log(s, `${p.name} passou na Feira e ganhou ${LAP_BONUS}.`); }
+}
+function toMud(s, p) {
+  s.ev.push({ t: 'jump', p: p.id, to: MUD });
+  p.pos = MUD; p.stuck = 1; log(s, `${p.name} atolou.`); settle(s);
+}
+
+function land(s, p, rnd) {
+  const i = p.pos, t = TILES[i], o = s.own[i];
+  settle(s);
+  s.ev.push({ t: 'land', i });
+  if (t.type === 'lot' || t.type === 'est') {
+    if (!o) s.step = 'buy';
+    else if (o.o !== p.id && !o.pawn) pay(s, p, rentOf(s, i), o.o, `de aluguel em ${t.name} pra ${byId(s, o.o).name}`);
+  } else if (t.type === 'tax') pay(s, p, t.amount, null, 'de boleto');
+  else if (t.type === 'rest') { cash(s, p, 60); log(s, `${p.name} descansou na rede e ganhou 60.`); }
+  else if (t.type === 'party') { collect(s, p, 25); log(s, `${p.name} deu uma festa e cobrou ingresso.`); }
+  else if (t.type === 'ride') s.step = 'ride';
+  else if (t.type === 'mud') { p.stuck = 1; log(s, `${p.name} atolou.`); settle(s); }
+  else if (t.type === 'card') {
+    if (!s.deck.length) s.deck = shuffle(CARDS.map((_, j) => j), rnd);
+    const c = CARDS[s.deck.pop()];
+    s.ev.push({ t: 'card', x: c.x });
+    log(s, `Fofoca de ${p.name}: ${c.x}`);
+    if (c.cash > 0) cash(s, p, c.cash);
+    if (c.cash < 0) pay(s, p, -c.cash, null, 'pela fofoca');
+    if (c.each) collect(s, p, c.each);
+    if (c.repair) {
+      const n = ownedBy(s, p.id).reduce((a, j) => a + (s.own[j].lv || 0), 0);
+      if (n) pay(s, p, n * c.repair, null, 'ao pedreiro');
+    }
+    if (c.mud) toMud(s, p);
+    if (c.move) { move(s, p, c.move); land(s, p, rnd); }
+    if (c.goto !== undefined) { move(s, p, (c.goto - p.pos + N) % N); land(s, p, rnd); }
+  }
+}
+
+function finish(s, id) {
+  s.phase = 'over'; s.winner = id; s.trade = null; s.debt = null;
+  s.ev.push({ t: 'win', p: id }); log(s, `${byId(s, id).name} é o novo patrão do Vale!`);
+}
+function next(s) {
+  const left = alive(s);
+  if (left.length === 1) return finish(s, left[0].id);
+  do {
+    s.turn = (s.turn + 1) % s.players.length;
+    if (s.turn === 0) s.round++;
+  } while (s.players[s.turn].out);
+  if (s.max && s.round > s.max) {
+    return finish(s, left.slice().sort((a, b) => worth(s, b.id) - worth(s, a.id))[0].id);
+  }
+  Object.assign(s, { step: 'roll', again: false, streak: 0, debt: null, trade: null });
+  s.ev.push({ t: 'turn', p: current(s).id });
+}
+function bust(s, p, toId) {
+  const to = toId && !byId(s, toId).out ? byId(s, toId) : null, money = p.cash;
+  cash(s, p, -money); if (to) cash(s, to, money);
+  for (const i of ownedBy(s, p.id)) if (to) { s.own[i].o = to.id; s.own[i].lv = 0; } else delete s.own[i];
+  p.out = true; log(s, `${p.name} quebrou e saiu do jogo.`);
+}
+function validTrade(s, t) {
+  const a = byId(s, t.from), b = byId(s, t.to);
+  if (!a || !b || a === b || a.out || b.out) return false;
+  const inOrder = (v) => Number.isInteger(v) && v >= 0;
+  return inOrder(t.pay) && inOrder(t.ask) && a.cash >= t.pay && b.cash >= t.ask
+    && t.give.every((i) => tradable(s, a.id).includes(i)) && t.get.every((i) => tradable(s, b.id).includes(i))
+    && (t.give.length + t.get.length > 0);
+}
+
+function lobby(s, uid, a, rnd) {
+  const p = byId(s, uid);
+  if (a.t === 'join') {
+    if (p) { p.name = clean(a.name); return true; }
+    if (s.players.length >= 6) return false;
+    const used = s.players.map((q) => q.tok), tok = [0, 1, 2, 3, 4, 5].find((i) => !used.includes(i));
+    s.players.push({ id: uid, name: clean(a.name), tok, cash: START_CASH, pos: 0, stuck: 0, out: false });
+  } else if (a.t === 'tok') {
+    if (!p || !TOKENS[a.i] || s.players.some((q) => q.tok === a.i)) return false;
+    p.tok = a.i;
+  } else if (a.t === 'max' && uid === s.host) s.max = [0, 15, 30].includes(a.n) ? a.n : 0;
+  else if (a.t === 'leave' || (a.t === 'kick' && uid === s.host)) {
+    const id = a.t === 'kick' ? a.id : uid;
+    s.players = s.players.filter((q) => q.id !== id);
+    if (s.host === id && s.players[0]) s.host = s.players[0].id;
+  } else if (a.t === 'start' && uid === s.host && s.players.length > 1) {
+    shuffle(s.players, rnd);
+    s.phase = 'play'; log(s, `Começou! ${current(s).name} joga primeiro.`);
+    s.ev.push({ t: 'turn', p: current(s).id });
+  } else return false;
+  return true;
+}
+const clean = (n) => String(n || '').trim().slice(0, 14) || 'Sem nome';
+
+function step(s, uid, a, rnd) {
+  if (s.phase === 'lobby') return lobby(s, uid, a, rnd);
+  const me = byId(s, uid);
+  if (!me) return false;
+  if (a.t === 'again' && s.phase === 'over') {
+    const old = JSON.parse(JSON.stringify(s));
+    Object.assign(s, newRoom(old.host), { seq: old.seq, max: old.max });
+    s.players = old.players.map((p) => ({ id: p.id, name: p.name, tok: p.tok, cash: START_CASH, pos: 0, stuck: 0, out: false }));
+    return true;
+  }
+  if (s.phase !== 'play') return false;
+  const p = current(s);
+
+  // Ações que não dependem de ser a tua vez
+  if (a.t === 'accept' || a.t === 'decline') {
+    const t = s.trade;
+    if (!t || (a.t === 'accept' ? uid !== t.to : uid !== t.to && uid !== t.from)) return false;
+    s.trade = null;
+    if (a.t === 'decline') { log(s, 'A troca não rolou.'); return true; }
+    if (!validTrade(s, t)) { log(s, 'A troca caiu: alguma coisa mudou.'); return true; }
+    const A = byId(s, t.from), B = byId(s, t.to);
+    cash(s, A, t.ask - t.pay); cash(s, B, t.pay - t.ask);
+    t.give.forEach((i) => { s.own[i].o = B.id; }); t.get.forEach((i) => { s.own[i].o = A.id; });
+    log(s, `${A.name} e ${B.name} fecharam negócio.`);
+    return true;
+  }
+  if (a.t === 'leave' || a.t === 'kick') {
+    const q = a.t === 'kick' ? byId(s, a.id) : me;
+    if (!q || q.out) return false;
+    const turn = q === p;
+    bust(s, q, turn && s.debt ? s.debt.to : null);
+    if (s.trade && [s.trade.from, s.trade.to].includes(q.id)) s.trade = null;
+    if (s.debt?.to === q.id) s.debt.to = null;
+    if (s.host === q.id) s.host = alive(s)[0].id;
+    if (turn || alive(s).length === 1) next(s);
+    return true;
+  }
+  if (a.t === 'skip') {
+    if (s.step === 'debt') bust(s, p, s.debt.to); else log(s, `A vez de ${p.name} foi pulada.`);
+    next(s); return true;
+  }
+
+  if (uid !== p.id) return false;
+  const i = a.i, can = options(s, uid, i);
+  switch (a.t) {
+    case 'roll': {
+      if (s.step !== 'roll') return false;
+      const d = [1 + Math.floor(rnd() * 6), 1 + Math.floor(rnd() * 6)], sum = d[0] + d[1];
+      s.dice = d; s.ev.push({ t: 'dice', d }); s.trade = null;
+      log(s, `${p.name} tirou ${d[0]} e ${d[1]}.`);
+      if (p.stuck) {
+        if (sum < 7 && p.stuck < 3) { p.stuck++; s.again = false; s.step = 'end'; log(s, `${p.name} continua no atoleiro.`); return true; }
+        p.stuck = 0; s.again = false; log(s, `${p.name} desatolou.`);
+      } else {
+        s.again = d[0] === d[1] && s.streak < 2;
+        if (s.again) s.streak++;
+      }
+      move(s, p, sum); land(s, p, rnd); return true;
+    }
+    case 'unstick':
+      if (s.step !== 'roll' || !p.stuck || p.cash < MUD_FEE) return false;
+      cash(s, p, -MUD_FEE); p.stuck = 0; log(s, `${p.name} pagou um trator pra desatolar.`); return true;
+    case 'buy': {
+      const t = TILES[p.pos];
+      if (s.step !== 'buy' || p.cash < t.price) return false;
+      cash(s, p, -t.price); s.own[p.pos] = { o: p.id, lv: 0, pawn: false };
+      s.ev.push({ t: 'buy', p: p.id, i: p.pos }); log(s, `${p.name} comprou ${t.name} por ${t.price}.`);
+      settle(s); return true;
+    }
+    case 'pass':
+      if (s.step !== 'buy' && s.step !== 'ride') return false;
+      settle(s); return true;
+    case 'ride':
+      if (s.step !== 'ride' || p.cash < RIDE_FEE || !TILES[i] || i === p.pos) return false;
+      cash(s, p, -RIDE_FEE); log(s, `${p.name} foi de mototáxi pra ${TILES[i].name}.`);
+      move(s, p, (i - p.pos + N) % N); land(s, p, rnd); return true;
+    case 'up': if (!can.up) return false;
+      cash(s, p, -TILES[i].up); s.own[i].lv++; s.ev.push({ t: 'build', i }); log(s, `${p.name} melhorou ${TILES[i].name}.`); return true;
+    case 'down': if (!can.down) return false;
+      s.own[i].lv--; cash(s, p, TILES[i].up / 2); log(s, `${p.name} vendeu uma melhoria em ${TILES[i].name}.`); return true;
+    case 'pawn': if (!can.pawn) return false;
+      s.own[i].pawn = true; cash(s, p, pawnValue(i)); log(s, `${p.name} penhorou ${TILES[i].name}.`); return true;
+    case 'redeem': if (!can.redeem) return false;
+      s.own[i].pawn = false; cash(s, p, -redeemCost(i)); log(s, `${p.name} resgatou ${TILES[i].name}.`); return true;
+    case 'settle': {
+      if (s.step !== 'debt' || p.cash < s.debt.amt) return false;
+      const { amt, to } = s.debt; s.debt = null;
+      cash(s, p, -amt); if (to) cash(s, byId(s, to), amt);
+      log(s, `${p.name} quitou a dívida.`); settle(s); return true;
+    }
+    case 'bust': if (s.step !== 'debt') return false;
+      bust(s, p, s.debt.to); next(s); return true;
+    case 'offer': {
+      const t = { from: uid, to: a.to, give: a.give || [], get: a.get || [], pay: a.pay || 0, ask: a.ask || 0 };
+      if (!validTrade(s, t)) return false;
+      s.trade = t; log(s, `${p.name} propôs uma troca pra ${byId(s, a.to).name}.`); return true;
+    }
+    case 'end': if (s.step !== 'end') return false;
+      next(s); return true;
+    default: return false;
+  }
+}
+
+export function act(prev, uid, a, rnd = Math.random) {
+  const s = JSON.parse(JSON.stringify(prev));
+  s.ev = [];
+  if (step(s, uid, a, rnd) === false) return null;
+  s.seq++;
+  return s;
+}
+export const colorOf = (p) => COLORS[p.tok];
