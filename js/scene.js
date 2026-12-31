@@ -291,7 +291,7 @@ export async function createScene(box, onTile) {
     const s0 = o.scale.x;
     return tween(ms, (t) => { o.position.set(a.x + (q.x - a.x) * t, Math.sin(t * Math.PI) * 0.75, a.z + (q.z - a.z) * t); o.rotation.y = r0 + dr * t; o.scale.setScalar(s0 + (0.86 - s0) * t); halo(o); shadow(); });
   }
-  const follow = (i) => { if (close) lookAt(i, 1500); else if (portrait) { const q = spot(i); fly(new THREE.Vector3(q.x * 0.7, 0, q.z * 0.7), far * 0.48, 0.42, az, 1400); } };
+  const follow = (i) => { if (close) lookAt(i, 1000); else if (portrait) { const q = spot(i); fly(new THREE.Vector3(q.x * 0.7, 0, q.z * 0.7), far * 0.48, 0.42, az, 950); } };
 
   const dice = [makeDie(), makeDie()]; dice.forEach((d, i) => { d.position.set(i ? 1.1 : -1.1, 0.41, 2.7); scene.add(d); });
   function roll(vals) {

@@ -156,15 +156,15 @@ async function animate(s, before) {
     const e = s.ev[i];
     if (e.t === 'dice') { sfx.dice(); await until(view.roll(e.d), 4200); await wait(950); }
     if (e.t === 'move') {
-      const n = Math.abs(e.n), ms = n > 12 ? 230 : 430;
+      const n = Math.abs(e.n), ms = n > 12 ? 120 : 240; // velocidade do boneco, por casa
       view.follow((e.from + e.n + 80) % 40);
       for (let k = 1; k <= n; k++) {
         shown[e.p].pos = (e.from + Math.sign(e.n) * k + 80) % 40;
         await until(view.hop(e.p, shown[e.p].pos, ms), 1400); sfx.hop();
       }
     }
-    if (e.t === 'jump') { shown[e.p].pos = e.to; view.follow(e.to); await until(view.hop(e.p, e.to, 1400), 2600); sfx.down(); }
-    if (e.t === 'land') { pieces(e.p); view.mark([e.i]); await wait(800); view.mark([]); }
+    if (e.t === 'jump') { shown[e.p].pos = e.to; view.follow(e.to); await until(view.hop(e.p, e.to, 900), 2000); sfx.down(); }
+    if (e.t === 'land') { pieces(e.p); view.mark([e.i]); await wait(450); view.mark([]); }
     if (e.t === 'note') { sfx.card(); if (managing) addNote(e); else await noteCard(e); }
     if (e.t === 'scene') { managing = false; dlg.close(); sfx.down(); await sceneCard(e); }
     if (e.t === 'card') {

@@ -314,7 +314,7 @@ export function act(prev, uid, a, rnd = Math.random, now = Date.now()) {
   if (s.phase === 'play' && (phase !== 'play' || s.turn !== turn || s.round !== round)) clock(s, now, 2500 + s.ev.reduce((t, e) => t + (SHOW[e.t] || 0), 0));
   else if (s.phase === 'play') {
     // o tempo das animações e dos cartões não sai dos 90 segundos do jogador
-    const show = s.ev.reduce((t, e) => t + (SHOW[e.t] || 0) + (e.t === 'move' ? Math.abs(e.n) * 450 : 0), 0);
+    const show = s.ev.reduce((t, e) => t + (SHOW[e.t] || 0) + (e.t === 'move' ? Math.abs(e.n) * 280 : 0), 0);
     if (a.t === 'roll' || a.t === 'ride') clock(s, now, show); else if (show) s.until = Math.min(now + TURN_MS, s.until + show);
   }
   s.seq++;
