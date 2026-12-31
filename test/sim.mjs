@@ -1,7 +1,7 @@
 // Robôs jogam centenas de partidas pra conferir as regras. Rode com: npm test
 import assert from 'node:assert/strict';
 import { TILES } from '../js/data.js';
-import { act, newRoom, current, ownedBy, options, tradable, groupOf, byId } from '../js/engine.js';
+import { act, newRoom, current, ownedBy, options, tradable, groupOf, byId, coverPlan } from '../js/engine.js';
 
 function rng(seed) { return () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 2 ** 32; }; }
 const seen = new Set(); let quebras = 0;
@@ -12,6 +12,8 @@ function play(seed, n, max) {
   const go = (id, a) => { const x = act(s, id, a, r, T); if (x) {
     // quem quebra devolve tudo pro banco: ninguém herda propriedade
     for (const p of s.players) if (!p.out && x.players.find((q) => q.id === p.id)?.out) { quebras++; for (const i of ownedBy(s, p.id)) assert(!x.own[i], 'propriedade de falido mudou de dono'); }
+    // as moedas que a tela mostra têm que fechar com o caixa de cada um
+    if (s.phase === 'play' && a.t !== 'again') for (const p of s.players) { const q = x.players.find((k) => k.id === p.id); if (q) assert.equal(x.ev.reduce((c, e) => (e.t === 'pay' ? c + (e.b === p.id ? e.v : 0) - (e.a === p.id ? e.v : 0) : c), p.cash), q.cash, `caixa não bate em ${a.t}`); }
     s = x; seen.add(a.t); check(); } return !!x; };
   const check = () => {
     for (const p of s.players) assert(Number.isInteger(p.cash) && p.cash >= 0, `caixa inválido: ${p.cash}`);
@@ -33,6 +35,7 @@ function play(seed, n, max) {
     else if (s.step === 'ride') { const free = TILES.findIndex((t, i) => t.price && !s.own[i]); if (free < 0 || !go(id, { t: 'ride', i: free })) go(id, { t: 'pass' }); }
     else if (s.step === 'debt') {
       if (go(id, { t: 'settle' })) continue;
+      if (r() < 0.5) { const can = !!coverPlan(s, id), before = byId(s, id).cash; assert.equal(go(id, { t: 'autopay' }), can, 'quitar automático discordou'); if (can) { assert(before >= 0); continue; } }
       const i = mine.find((j) => options(s, id, j).down), j = mine.find((x) => options(s, id, x).pawn);
       if (i !== undefined) go(id, { t: 'down', i }); else if (j !== undefined) go(id, { t: r() < 0.7 ? 'pawn' : 'sell', i: j }); else go(id, { t: 'bust' });
     } else {
@@ -40,9 +43,14 @@ function play(seed, n, max) {
         const want = mine.flatMap((i) => groupOf(i)).find((j) => s.own[j] && s.own[j].o !== id && tradable(s, s.own[j].o).includes(j));
         if (want !== undefined && r() < 0.3) {
           const give = tradable(s, id).filter((i) => TILES[i].group !== TILES[want].group).slice(0, 1);
-          if (go(id, { t: 'offer', to: s.own[want].o, give, get: [want], pay: Math.min(p.cash, 50), ask: 0 })) go(s.trade.to, { t: r() < 0.6 ? 'accept' : 'decline' });
+          if (go(id, { t: 'offer', to: s.own[want].o, give, get: [want], pay: Math.min(p.cash, 50), ask: 0 })) {
+            const { to, from, give: g, get: q, pay } = s.trade;
+            // às vezes quem recebeu devolve com outro valor, e aí quem responde é quem tinha proposto
+            if (r() < 0.25 && go(to, { t: 'counter', give: q, get: g, pay: 0, ask: Math.min(byId(s, from).cash, pay + 20) })) assert(s.trade.from === to && s.trade.to === from);
+            go(s.trade.to, { t: r() < 0.6 ? 'accept' : 'decline' });
+          }
         }
-        for (const i of ownedBy(s, id)) { if (current(s).cash > TILES[i].price + 200) go(id, { t: 'redeem', i }); if (TILES[i].up && current(s).cash > TILES[i].up + 200) go(id, { t: 'up', i }); }
+        for (const i of ownedBy(s, id)) { if (current(s).cash > TILES[i].price + 200) go(id, { t: 'redeem', i }); if (TILES[i].up && current(s).cash > TILES[i].up + 200) go(id, { t: r() < 0.5 ? 'up' : 'upall', i }); }
         if (r() < 0.002) go(id, { t: 'leave' }); else if (r() < 0.002) go(id, { t: 'skip' }); else go(id, { t: 'end' });
       } else { if (p.stuck && r() < 0.5) go(id, { t: 'unstick' }); go(id, { t: 'roll' }); }
     }
@@ -61,5 +69,5 @@ for (const n of [2, 3, 4, 6]) {
   assert(done.length > 285, 'partidas demais sem fim');
 }
 for (let i = 0; i < 100; i++) assert(play(i, 4, 15) !== null, 'o limite de rodadas não encerrou a partida');
-for (const t of ['buy', 'pass', 'ride', 'settle', 'down', 'pawn', 'sell', 'timeout', 'redeem', 'bust', 'up', 'accept', 'decline', 'unstick', 'leave', 'skip']) assert(seen.has(t), `ação nunca testada: ${t}`);
+for (const t of ['buy', 'pass', 'ride', 'settle', 'down', 'pawn', 'sell', 'autopay', 'upall', 'counter', 'timeout', 'redeem', 'bust', 'up', 'accept', 'decline', 'unstick', 'leave', 'skip']) assert(seen.has(t), `ação nunca testada: ${t}`);
 console.log(`Regras ok. ${quebras} falências conferidas.`);

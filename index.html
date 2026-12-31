@@ -5,15 +5,19 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>IFRN Brothers</title>
 <meta name="description" content="Compre o bairro, cobre o aluguel e quebre os amigos.">
-<meta name="theme-color" content="#ef9a63">
+<meta property="og:title" content="IFRN Brothers">
+<meta property="og:description" content="Compre o bairro, cobre o aluguel e quebre os amigos. De 2 a 6 jogadores, direto no navegador.">
+<meta name="theme-color" content="#d9764a">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23b5341f'/><g fill='%23f7ecd4'><circle cx='9' cy='9' r='3'/><circle cx='16' cy='16' r='3'/><circle cx='23' cy='23' r='3'/></g></svg>">
+<link rel="preload" href="fonts/slab.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
+<link rel="modulepreload" href="js/vendor/three.js">
+<link rel="modulepreload" href="js/world.js">
 </head>
 <body>
 <div id="stage"></div>
 <div id="app"></div>
 <div id="load"><h1>IFRN <span>Brothers</span></h1><p>Arrumando a mesa…</p></div>
-<dialog id="dlg"></dialog>
 <div id="toast" role="status" aria-live="polite"></div>
 <script type="module" src="js/ui.js"></script>
 </body>

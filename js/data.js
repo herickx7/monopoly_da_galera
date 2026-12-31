@@ -1,5 +1,3 @@
-import { PEDRO as pedroArt } from './scenes.js';
-
 // Tudo que dá pra personalizar sem mexer nas regras: bairros, preços, cartas e ícones.
 export const GAME = 'IFRN Brothers';
 export const START_CASH = 1800;
@@ -32,23 +30,24 @@ export const BAIRROS = {
   green: { name: 'Green Valley', price: 420, color: '#07b368', tag: 'Se perguntou o preço, não é pra você.' },
 };
 const EST_COLOR = { dupla: '#ff3f9b', trio: '#0c9aa6' };
-const est = (group, name, icon, tag) => ({ type: 'est', group, color: EST_COLOR[group], name, short: name, price: 170, icon, tag });
+// "cena" é a frase que aparece no alto enquanto a animação roda ({n} vira o nome de quem caiu). Sem frase, sem animação.
+const est = (group, name, icon, tag, cena = '') => ({ type: 'est', group, color: EST_COLOR[group], name, short: name, price: 170, icon, tag, cena });
 const card = () => ({ type: 'card', name: 'Matutage', icon: 'fofoca', tag: 'Tire uma carta e aguente o que vier.' });
 
 // Pra usar uma imagem tua nesta casa: ponha o arquivo na pasta do projeto e escreva o caminho em "foto" (ex.: 'img/taxa.jpg').
-const TAX = { type: 'tax', name: 'Lulinha', icon: 'latinha', foto: '', amount: 200, tag: 'Imposto do amor: paga 200 com carinho. A latinha de Cana Braba é por tua conta.' };
-const PEDRO = { type: 'tax', name: 'Pedro Igor', icon: 'pedro', foto: '', amount: 100, tag: 'Entrou na call? Paga 100 por ter humilhado ele.' };
+const TAX = { type: 'tax', cena: 'Imposto do amor: {n} ganhou um abraço e perdeu 200!', name: 'Lulinha', icon: 'latinha', foto: '', amount: 200, tag: 'Imposto do amor: paga 200 com carinho. A latinha de Cana Braba é por tua conta.' };
+const PEDRO = { type: 'tax', cena: 'Pedro Igor entrou na call e {n} teve que pagar 100 pila por ter humilhado ele!', name: 'Pedro Igor', icon: 'pedro', foto: '', amount: 100, tag: 'Entrou na call? Paga 100 por ter humilhado ele.' };
 
 // 40 casas em sentido horário: um canto e nove casas, quatro vezes. Texto = bairro.
 const LAYOUT = [
   { type: 'start', name: 'Feira', icon: 'feira', tag: `Passou por aqui, ganhou ${LAP_BONUS}.` },
-  'parati', est('dupla', 'Bambam', 'calcinhaRosa', 'Varal sempre animado.'), 'parati', 'alto', 'alto', card(), 'alto', 'janduis', 'janduis',
+  'parati', est('dupla', 'Bambam', 'calcinhaRosa', 'Varal sempre animado.', '{n} ficou pendurado no varal do Bambam!'), 'parati', 'alto', 'alto', card(), 'alto', 'janduis', 'janduis',
   { type: 'mud', name: 'Atoleiro', icon: 'atoleiro', tag: 'Choveu, atolou. Boa sorte.' },
   'janduis', est('trio', 'Chafariz', 'chafariz', 'Água pra todo mundo. De graça, nunca.'), 'centro', 'centro', 'centro', 'boi', PEDRO, 'boi', 'boi',
   { type: 'rest', name: 'Rede na Sombra', icon: 'rede', tag: 'Descansou, ganhou 60.' },
-  'buraco', 'buraco', est('trio', 'Educandário', 'escola', 'Quem estuda cobra aluguel.'), 'fruta', 'fruta', 'fruta', 'cohab', est('dupla', 'Vaneide', 'calcinhaRoxa', 'Renda fina, aluguel grosso.'), 'cohab',
+  'buraco', 'buraco', est('trio', 'Educandário', 'escola', 'Quem estuda cobra aluguel.', '{n} pagou a taxinha das freiras do Educandário, e sem dar um pio!'), 'fruta', 'fruta', 'fruta', 'cohab', est('dupla', 'Vaneide', 'calcinhaRoxa', 'Renda fina, aluguel grosso.', '{n} caiu no meio do desfile da Vaneide e pagou o figurino!'), 'cohab',
   { type: 'ride', name: 'Mototáxi', icon: 'moto', tag: `Pague ${RIDE_FEE} e desça onde quiser.` },
-  'cohab', 'dom', 'dom', card(), 'dom', est('trio', 'Josivan Solar', 'sol', 'Aqui o sol trabalha de carteira assinada.'), 'green', TAX, 'green',
+  'cohab', 'dom', 'dom', card(), 'dom', est('trio', 'Josivan Solar', 'sol', 'Aqui o sol trabalha de carteira assinada.', 'O sol do Josivan Solar não perdoa: {n} tostou!'), 'green', TAX, 'green',
 ];
 const seen = {};
 export const TILES = LAYOUT.map((t) => {
@@ -75,6 +74,12 @@ export const CARDS = [
   { x: 'O pedreiro voltou! Pague 40 por casa construída.', repair: 40 },
 ];
 
+// rapaz moreno, de óculos e cabelo preto
+function pedroArt() {
+  return `<path fill="#1f56e0" d="M-84 0q0-62 58-66h52q58 4 58 66z"/><path fill="#a56b43" d="M-20-84h40v26q-20 18-40 0z"/><circle cy="-116" r="50" fill="#a56b43"/><circle cx="-50" cy="-112" r="10" fill="#a56b43"/><circle cx="50" cy="-112" r="10" fill="#a56b43"/>
+    <path fill="#15131a" d="M-53-118q-8-64 53-64t53 64q-10-10-14-28-22 12-46 4-22-2-32 8-8 6-14 16z"/><path stroke-width="5" d="M-36-134q12-8 24-2M12-136q12-6 24 2"/>
+    <rect x="-42" y="-126" width="36" height="28" rx="9" fill="#dff3ff" fill-opacity=".75" stroke-width="6"/><rect x="6" y="-126" width="36" height="28" rx="9" fill="#dff3ff" fill-opacity=".75" stroke-width="6"/><path stroke-width="6" d="M-6-114H6"/><path stroke-width="7" d="M-22-113v5M24-113v5"/><path d="M-14-84q14-8 28 0"/>`;
+}
 const k = '#1b1420';
 const svg = (d) => `<svg viewBox="0 0 48 48" fill="none" stroke="${k}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">${d}</svg>`;
 const panty = (c) => svg(`<path fill="${c}" d="M6 14h36l-2 8c-8 1-12 6-12 14h-8c0-8-4-13-12-14z"/><path d="M7 18h34"/><path fill="#fff" d="m24 18-5-3v6zm0 0 5-3v6z"/>`);

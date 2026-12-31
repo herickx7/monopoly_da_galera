@@ -1,9 +1,9 @@
 {
   "name": "ifrn-brothers",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node test/sim.mjs"
+    "test": "node test/sim.mjs && node test/robots.mjs"
   }
 }
